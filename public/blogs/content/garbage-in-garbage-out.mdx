@@ -1,0 +1,164 @@
+---
+title: "GIGO: Garbage In, Garbage Out"
+description: "Why AI coding fails without strict constraints, and how to build a type-safe, repeatable workflow from SRS to deployment."
+date: "2026-11-02"
+slug: "garbage-in-garbage-out"
+image: "/blogs/cover-images/garbage-in-garbage-out.png"
+caption: "Your AI after 'No mistakes'"
+tags:
+  - ai
+  - workflow
+  - architecture
+  - typescript
+  - devops
+readingTime: "6 min"
+TL;DR: "AI output is only as good as the input context you provide. By establishing rigid guardrails - such as end-to-end type safety, linters, pre-commit hooks, and a detailed SRS - you prevent hallucinations and build resilient software without falling into the vibe coding trap."
+---
+
+### Introduction
+
+**GIGO: Garbage In, Garbage Out.**
+
+This classic computer science adage has never been truer than in the age of generative AI. What you get out of a model is directly proportional to what you feed into it. If your prompts are vague, your architecture undefined, and your constraints non-existent, the AI will happily churn out confident, bug-ridden nonsense.
+
+Which begs the question: **What is good input?** What does effective prompt engineering and context framing look like in a real-world software development environment?
+
+The answer isn't just "writing better prompts" - it's building **guardrails**.
+
+---
+
+### Guardrails: Keeping the Model on Track
+
+Roads need guardrails, and so does AI. You have to clearly guide your AI on track for a task and continuously ensure that it doesn't derail. If you leave an LLM to its own devices, it will hallucinate nonexistent APIs, forget essential context, and casually dismantle your architecture. 
+
+Here are the 11 essential guardrails I rely on to keep AI coding disciplined:
+
+#### 1. Type Safety
+
+* **Enforce types as much as possible:** Don't let the AI guess what shape your data is in. Static types provide unambiguous contracts that the model must satisfy.
+* **Infer types as much as possible:** Keep your code clean and idiomatic so the AI can easily follow the breadcrumbs through your codebase.
+* **End-to-end type safety is non-negotiable:** When you share types between your backend and frontend (e.g., using [oRPC](https://orpc.unnoq.com/) or [tRPC](https://trpc.io/)), the AI operates within a rigid boundary it cannot cross without triggering an immediate compiler error. This dramatically limits the surface area for hallucinations.
+
+#### 2. Detailed Prompts
+
+Stop asking the AI to *"build a login page."* That is an invitation for generic, broken assumptions. 
+
+Give it exact context:
+* What authentication provider are you using (e.g., Lucia, Better Auth, Supabase)?
+* What does the database schema look like?
+* Exactly which UI components and design tokens is it allowed to touch?
+
+#### 3. Automated Tooling
+
+Automate your quality control so you don't have to manually babysit and review every character the AI spits out:
+
+* **[Lefthook](https://github.com/evilmartians/lefthook):** Fast, reliable git pre-commit hooks to catch AI-generated issues before bad commits ever hit your repository.
+* **[Biome](https://biomejs.dev/):** Lightning-fast formatting and linting that standardizes the AI's syntax instantly and flags anti-patterns before you even switch windows.
+
+#### 4. Pick an AI-Friendly Tech Stack
+
+Pick tools and frameworks the AI actually understands and was trained on:
+
+* **React-Based Frameworks:** [Next.js](https://nextjs.org/), [TanStack Start](https://tanstack.com/start).
+* **UI Component Libraries:** [Tailwind CSS](https://tailwindcss.com/), [Mantine](https://mantine.dev/), [Material UI](https://mui.com/).
+
+Using well-documented, modern, mainstream stacks means the underlying model has absorbed millions of high-quality examples, resulting in fewer syntax errors and deprecated patterns.
+
+#### 5. Rules and Skills
+
+8. AI like examples Show it what bad looks like and what good looks like. If you have a specific way you want your API routes structured, paste an existing, well-written route into the prompt so the AI can pattern-match your exact style.
+
+#### 6. One-Shot Over Endless Iterations
+
+More iterations usually result in bigger fuck ups. 
+
+When you ask an AI agent to fix its own bug without fresh context, it frequently breaks something adjacent just to patch the immediate symptom. By the fifth consecutive iteration, you're untangling a mess of spaghetti code. Give the model comprehensive context upfront so it can solve the problem on the first or second shot.
+
+#### 7. Failure to Plan is Planning to Vibe Code
+
+"Vibe coding" might be entertaining for a 20-minute weekend Twitter demo, but it does not scale to production software. If you don't know exactly what you are building before you open your editor, the AI definitely won't know either.
+
+#### 8. AI Loves Examples (Few-Shot Prompting)
+
+Show the model what bad looks like and what good looks like. If you have a specific pattern for writing API routes or database queries, paste an existing, well-tested file into the prompt. LLMs excel at pattern-matching your established conventions.
+
+#### 9. Leverage Modern Agentic Harnesses
+
+Don't limit yourself to raw web chats. Use dedicated agent harnesses and environments designed for modern developer workflows:
+
+1. **[Freebuff](https://freebuff.com/):** My top recommendation. I personally use the **Starter plan** for Freebuff and highly recommend it—it delivers outstanding model execution, generous capacity, and seamless terminal/workspace integration without the friction of traditional subscription pricing.
+2. **[Google Antigravity](https://antigravity.google/):** An agent-first development platform built around autonomous agent orchestration, multi-turn task planning, and deep workspace context.
+3. **[OpenCode](https://opencode.ai/):** A flexible, model-agnostic terminal agent harness that plugs into diverse LLM providers and local models for scriptable coding workflows.
+
+These harnesses bridge the gap between model reasoning, file trees, terminal execution, and iterative feedback loops.
+
+#### 10. Keep Your Secrets Secret
+
+AI agents are eager to help, but they are equally eager to consume context. Never paste raw `.env` files, production credentials, or private API keys into a prompt. Ensure your AI tools explicitly respect `.gitignore` rules.
+
+#### 11. Nothing is Free (Data Privacy)
+
+Remember: if a consumer-tier AI tool is free, your prompts are the training data. If you are feeding proprietary company algorithms or sensitive customer data into consumer AI endpoints, you are compromising your intellectual property.
+
+---
+
+### Models & Harnesses: Picking the Right Engine for the Job
+
+Having the right harness is only half the battle - the other half is knowing **which model to route through it**. 
+
+A common pitfall is treating all coding models as interchangeable commodities, or burning expensive frontier tokens on trivial boilerplate. Using a 200B+ deep reasoning model to style a CSS card is like using a sledgehammer to hang a picture frame: it's sluggish, expensive, and completely unnecessary. Conversely, expecting a lightweight completion model to architect an entire distributed system will inevitably produce hallucinated nonsense.
+
+The secret to a fast, cost-effective workflow is **tiering your models by task complexity and pairing them with the right harness**:
+
+#### 1. Heavyweight Frontier Reasoning (Architecture, System Design & Complex Bugs)
+
+When you are defining project architecture, designing database schemas, writing your Software Requirements Specification (SRS), or resolving circular type dependencies, you need maximum reasoning depth.
+
+* **Top Models:** [Claude 3.5 Sonnet](https://www.anthropic.com/claude), [Gemini 1.5 Pro](https://deepmind.google/technologies/gemini/), [OpenAI o1](https://openai.com/o1).
+* **Ideal Harness:** **[Google Antigravity](https://antigravity.google/)**. Antigravity’s deep project indexing, multi-agent task orchestration, and full workspace context give these heavy reasoning models the visibility they need to make sound architectural decisions without hallucinating cross-file references.
+
+#### 2. Fast Reasoning & Flash Models (High-Velocity Feature Execution & Scaffolding)
+
+Once the architecture and design contracts are locked in, 80% of actual programming is routine execution: scaffolding Next.js routes, implementing Mantine or Tailwind UI components, writing CRUD mutations in Drizzle, and creating unit tests. Here, latency and throughput matter far more than philosophical reasoning.
+
+* **Top Models:** DeepSeek Flash / V3, Gemini 1.5 Flash, GLM Flash.
+* **Ideal Harness:** **[Freebuff](https://freebuff.com/)**. This is where Freebuff shines brightest. On the **Starter plan**, you get high-throughput access to blazing-fast models with virtually zero queue latency. Because the harness handles terminal commands, file edits, and git status directly, fast models can churn out features and iterate on feedback loops in seconds rather than minutes. It is the most cost-effective way to write production code at scale.
+
+#### 3. Local & Private Models (Air-Gapped Work & Confidential Logic)
+
+If you are working with sensitive customer data, proprietary business logic, or writing code on an offline flight, cloud APIs are a non-starter.
+
+* **Top Models:** [Qwen 2.5 Coder](https://github.com/QwenLM/Qwen2.5-Coder), [DeepSeek-Coder](https://github.com/deepseek-ai/DeepSeek-Coder), [Llama 3](https://llama.meta.com/).
+* **Ideal Harness:** **[OpenCode](https://opencode.ai/)**. OpenCode’s model-agnostic CLI makes it dead simple to connect to local [Ollama](https://ollama.com/) or `llama.cpp` instances. You get a terminal agent that inspects your local workspace and runs tests without sending a single token over the wire.
+
+#### The Golden Rule: Right Model, Right Harness, Right Job
+
+Don't lock yourself into a single setup:
+1. **Plan & Blueprint:** Heavy reasoning models in **Google Antigravity** to draft your SRS and architecture.
+2. **Execute & Iterate:** Fast, high-throughput models on the **Freebuff Starter plan** to implement features rapidly.
+3. **Audit & Enforce:** Automated local linters (**Biome** + **Lefthook**) to catch syntax issues instantly before code review.
+
+---
+
+### My Workflow: From Idea to Production
+
+To put all of these guardrails into practice and escape the chaos of vibe coding, I follow a strict, repeatable 10-step process from initial idea to deployment:
+
+1. **Plan relentlessly & build an SRS:** A Software Requirements Specification (SRS) is non-negotiable. I define exactly what the platform does before a single line of code is generated.
+2. **Map user journeys across screens:** The plan must clearly outline all screens and what actions the user takes there. User journeys dictate the architecture - never the other way around.
+3. **Lock in the tech stack:** My go-to stack is [Next.js](https://nextjs.org/), [Elysia](https://elysiajs.com/)/[oRPC](https://orpc.unnoq.com/), [Docker](https://www.docker.com/), [Caddy](https://caddyserver.com/), [Drizzle ORM](https://orm.drizzle.team/), [Mantine](https://mantine.dev/), [TypeBox](https://github.com/sinclairzx81/typebox)/[Zod](https://zod.dev/), [PostgreSQL](https://www.postgresql.org/), [Lefthook](https://github.com/evilmartians/lefthook), [Biome](https://biomejs.dev/), and [TypeScript](https://www.typescriptlang.org/). This end-to-end type-safe foundation provides the ultimate guardrail.
+4. **Establish a feature-based folder structure:** Organizing by feature domain rather than file type keeps context localized and tight when the AI is working in a specific module.
+5. **Establish name and branding:** Getting the project name and logo established early clarifies the visual identity and tone.
+6. **Define the design system:** Establish UI components, color palettes, and typography tokens upfront so the AI isn't hallucinating inline styles or arbitrary CSS.
+7. **Implement feature-by-feature:** Use an AI coding agent (e.g., [Freebuff](https://freebuff.com/)). With the SRS, stack, and design system in place, the AI finally has the constraints it needs to actually be useful.
+8. **Test manually & verify flows:** Never blindly accept an agent's code. Step through user flows and verify that edge cases hold up.
+9. **Refine, optimize, and polish:** Fix edge cases, optimize database queries, remove unnecessary abstractions, and tighten up types.
+10. **Deploy:** Ship cleanly using `karume-labs/speedy-vps` for a streamlined, Dockerized deployment behind a [Caddy](https://caddyserver.com/) reverse proxy.
+
+---
+
+### Conclusion
+
+AI coding agents are powerful amplifiers, but they amplify whatever you feed them. Feed them vague thoughts, and you get spaghetti code. Feed them strong architectural constraints, strict type systems, and clear requirements, and they will help you ship production software at warp speed.
+
+Put guardrails in place, respect the inputs, and leave vibe coding for the demos.
