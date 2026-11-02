@@ -23,6 +23,15 @@ export const generateMetadata = async ({
   const { compiledMDX } = await getBlog(slug);
   const { title, description, date, image, tags } = compiledMDX.frontmatter;
 
+  const baseUrl = (
+    process.env.NEXT_PUBLIC_APP_URL ?? "https://karume.vercel.app"
+  ).replace(/\/$/, "");
+  const absoluteImage = image
+    ? image.startsWith("http")
+      ? image
+      : `${baseUrl}${image}`
+    : undefined;
+
   return {
     title: {
       absolute: `Blogs | ${title}`,
@@ -34,10 +43,10 @@ export const generateMetadata = async ({
       type: "article",
       publishedTime: date,
       tags,
-      images: image
+      images: absoluteImage
         ? [
             {
-              url: image,
+              url: absoluteImage,
               width: 1200,
               height: 630,
               alt: title,
@@ -49,7 +58,7 @@ export const generateMetadata = async ({
       card: "summary_large_image",
       title: title,
       description: description,
-      images: image ? [image] : [],
+      images: absoluteImage ? [absoluteImage] : [],
     },
   };
 };
