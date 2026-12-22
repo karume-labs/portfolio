@@ -60,6 +60,26 @@ export const getBlogs = async (): Promise<
   return blogs;
 };
 
+/**
+ * Checks whether a blog post exists for the given slug without throwing.
+ * Useful for `generateMetadata`, where calling `notFound()` would bypass
+ * the segment-level `not-found.tsx` boundary.
+ */
+export const blogExists = async (slug: string): Promise<boolean> => {
+  const filePath = path.join(
+    process.cwd(),
+    "public/blogs/content",
+    `${slug}.mdx`,
+  );
+
+  try {
+    await fs.access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export const getBlog = async (slug: string): Promise<GetBlogResult> => {
   const filePath = path.join(
     process.cwd(),
@@ -117,7 +137,11 @@ export const getBlog = async (slug: string): Promise<GetBlogResult> => {
 
     return { compiledMDX, slug, source: file };
   } catch (err) {
-    console.error(`Error loading blog "${slug}":`, err);
+    // Missing files are the expected "blog doesn't exist" case — only log
+    // genuine failures (e.g. malformed MDX).
+    if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") {
+      console.error(`Error loading blog "${slug}":`, err);
+    }
     notFound();
   }
 };

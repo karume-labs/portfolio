@@ -11,6 +11,7 @@ import FooterCupcake from "@/components/cupcake/core/Footer";
 import NavigationPillDonut from "@/components/donut/core/NavigationPill";
 import FooterDonut from "@/components/donut/core/Footer";
 import { useVersion } from "@/components/providers/VersionProvider";
+import { useRickRoll } from "@/components/providers/RickRollProvider";
 
 interface VersionedLayoutUIProps {
   children: React.ReactNode;
@@ -18,6 +19,12 @@ interface VersionedLayoutUIProps {
 
 export function VersionedLayoutUI({ children }: VersionedLayoutUIProps) {
   const { version } = useVersion();
+  const { active: rickRollActive } = useRickRoll();
+
+  // The rickroll 404 takes over the whole page — no nav, no footer.
+  if (rickRollActive) {
+    return <main className="flex-1">{children}</main>;
+  }
 
   if (version === "cupcake") {
     return (

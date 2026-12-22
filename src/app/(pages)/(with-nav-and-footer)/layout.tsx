@@ -1,6 +1,7 @@
 import { BlogsProvider } from "@/components";
 import OpenInLargeScreenPopover from "@/components/cupcake/core/OpenInLargeScreenPopover";
 import { getBlogs } from "@/lib/blogs";
+import { RickRollProvider } from "@/components/providers/RickRollProvider";
 import { VersionedLayoutUI } from "@/components/providers/VersionedLayoutUI";
 
 interface PagesLayoutProps {
@@ -13,7 +14,9 @@ export default async function PagesLayout({ children }: PagesLayoutProps) {
   return (
     <BlogsProvider blogs={blogs}>
       <OpenInLargeScreenPopover />
-      <VersionedLayoutUI>{children}</VersionedLayoutUI>
+      <RickRollProvider>
+        <VersionedLayoutUI>{children}</VersionedLayoutUI>
+      </RickRollProvider>
     </BlogsProvider>
   );
 }

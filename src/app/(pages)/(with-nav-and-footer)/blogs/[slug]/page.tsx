@@ -9,7 +9,7 @@ import {
   TypographyH2,
   TypographyP,
 } from "@/components/ui/typography";
-import { getBlog, getRelatedBlogs } from "@/lib/blogs";
+import { blogExists, getBlog, getRelatedBlogs } from "@/lib/blogs";
 import { timeSinceOrDate } from "@/lib/utils";
 
 interface BlogDetailParams {
@@ -20,6 +20,14 @@ export const generateMetadata = async ({
   params,
 }: BlogDetailParams): Promise<Metadata> => {
   const slug = (await params).slug;
+
+  // Unknown slugs fall through to the segment's `not-found.tsx` (the rickroll)
+  // during page render — throwing `notFound()` here would render the root
+  // 404 page instead, because the page tree hasn't started yet.
+  if (!(await blogExists(slug))) {
+    return {};
+  }
+
   const { compiledMDX } = await getBlog(slug);
   const { title, description, date, image, tags } = compiledMDX.frontmatter;
 
