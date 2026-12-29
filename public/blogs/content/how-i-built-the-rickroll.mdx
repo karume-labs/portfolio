@@ -1,0 +1,75 @@
+---
+title: "Never Gonna 404 You Up: How the Portfolio Rickroll Works"
+description: "A quick breakdown of how missing blog routes trigger a full-screen, autoplaying Rickroll—and how React context strips away the layout chrome."
+date: "2026-12-29"
+slug: "how-i-built-the-rickroll"
+image: "/blogs/cover-images/how-i-built-the-rickroll.webp"
+caption: "Never gonna 404 you up"
+tags:
+  - nextjs
+  - react
+  - typescript
+  - architecture
+readingTime: "3 min"
+TL;DR: "Missing blog slugs hit Next.js's `not-found.tsx`, which mounts `<RickRoll />`. A lightweight `RickRollProvider` context hides the navbar and footer, while the YouTube embed autoplays muted and unmutes on the first user interaction."
+---
+
+### Introduction
+
+If you clicked the `[feature flags](/blogs/feature-flags)` link at the end of my previous post, you probably noticed you didn't land on a standard 404 page. Instead, the entire portfolio UI vanished and Rick Astley took over your screen.
+
+Here is how the four pieces fit together under the hood.
+
+---
+
+### 1. Catching Missing Slugs in `not-found.tsx`
+
+When `getBlog(slug)` in [`src/lib/blogs.tsx`](https://github.com/karume-lab/portfolio/blob/main/src/lib/blogs.tsx) fails to find an `.mdx` file, it calls Next.js's `notFound()`. That renders [`src/app/(pages)/(with-nav-and-footer)/blogs/[slug]/not-found.tsx`](https://github.com/karume-lab/portfolio/blob/main/src/app/(pages)/(with-nav-and-footer)/blogs/[slug]/not-found.tsx):
+
+```tsx
+import RickRoll from "@/components/cupcake/core/RickRoll";
+
+export default function BlogNotFound() {
+  return <RickRoll />;
+}
+```
+
+---
+
+### 2. Stripping the Layout Chrome with `RickRollProvider`
+
+Because the blog route lives inside `(with-nav-and-footer)`, the navbar, scroll progress bar, and footer would normally still render around the 404 page. To let the Rickroll take over the full viewport, [`src/app/(pages)/(with-nav-and-footer)/layout.tsx`](https://github.com/karume-lab/portfolio/blob/main/src/app/(pages)/(with-nav-and-footer)/layout.tsx) wraps the tree in [`RickRollProvider`](https://github.com/karume-lab/portfolio/blob/main/src/components/providers/RickRollProvider.tsx):
+
+```tsx
+const value = useMemo<RickRollState>(
+  () => ({
+    active,
+    activate: () => setActive(true),
+  }),
+  [active],
+);
+```
+
+[`VersionedLayoutUI.tsx`](https://github.com/karume-lab/portfolio/blob/main/src/components/providers/VersionedLayoutUI.tsx) reads `useRickRoll()` and conditionally hides all navigation and footer chrome whenever `active` is `true`.
+
+---
+
+### 3. Autoplay & Unmute on Interaction in `RickRoll.tsx`
+
+Modern browsers block `autoplay=1` with sound unless the user has already interacted with the page. [`RickRoll.tsx`](https://github.com/karume-lab/portfolio/blob/main/src/components/cupcake/core/RickRoll.tsx) solves this in two steps:
+
+1. Calls `activate()` on mount so the layout chrome disappears immediately.
+2. Embeds YouTube (`dQw4w9WgXcQ`) with `autoplay=1&mute=1&enablejsapi=1` so playback starts right away, then listens for the first `pointerdown`, `keydown`, `touchstart`, or `wheel` event to `postMessage` `unMute` to the iframe:
+
+```tsx
+const unlock = () => {
+  send("playVideo");
+  send("unMute");
+};
+```
+
+---
+
+### Conclusion
+
+Four small files, zero extra dependencies, and every broken blog link turns into a full-screen Rickroll.
