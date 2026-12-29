@@ -1,6 +1,7 @@
-import { Calendar, Clock } from "lucide-react";
+import { ArrowLeft, Calendar, Clock, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
+import Link from "next/link";
 import type React from "react";
 import { BlogListItem, ExplainDropdown } from "@/components";
 import { Badge } from "@/components/ui/badge";
@@ -9,7 +10,7 @@ import {
   TypographyH2,
   TypographyP,
 } from "@/components/ui/typography";
-import { blogExists, getBlog, getRelatedBlogs } from "@/lib/blogs";
+import { blogExists, getAltBlogs, getBlog, getRelatedBlogs } from "@/lib/blogs";
 import { timeSinceOrDate } from "@/lib/utils";
 
 interface BlogDetailParams {
@@ -77,7 +78,10 @@ const BlogDetailPage: React.FC<BlogDetailParams> = async ({ params }) => {
 
   const blog = compiledMDX.frontmatter;
 
-  const relatedBlogs = await getRelatedBlogs(slug, blog.tags, 4);
+  const [relatedBlogs, altBlogs] = await Promise.all([
+    getRelatedBlogs(slug, blog.tags, 4),
+    getAltBlogs(slug),
+  ]);
 
   return (
     <div className="max-w-7xl w-full mx-auto px-6 sm:px-8 lg:px-12 my-24">
@@ -120,6 +124,47 @@ const BlogDetailPage: React.FC<BlogDetailParams> = async ({ params }) => {
             {blog["TL;DR"]}
           </TypographyP>
         </div>
+
+        {blog.alt && (
+          <div className="mt-4 flex items-center justify-between gap-4 rounded-lg border bg-muted/30 px-4 py-3 text-sm">
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <Badge variant="outline" className="uppercase text-xs">
+                Alt
+              </Badge>
+              <span>You are reading an alternate version of this post.</span>
+            </div>
+            <Link
+              href={`/blogs/${blog.alt}`}
+              className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline shrink-0"
+            >
+              <ArrowLeft className="size-3.5" />
+              Read Main Version
+            </Link>
+          </div>
+        )}
+
+        {altBlogs.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-muted/30 px-4 py-3 text-sm">
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <Sparkles className="size-4 text-primary shrink-0" />
+              <span>This post has an alternate version:</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              {altBlogs.map((altBlog) => (
+                <Link
+                  key={altBlog.slug}
+                  href={`/blogs/${altBlog.slug}`}
+                  className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
+                >
+                  <Badge variant="secondary" className="uppercase text-xs">
+                    Alt
+                  </Badge>
+                  {altBlog.title}
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
       </header>
 
       {blog.image && (

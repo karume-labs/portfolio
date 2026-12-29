@@ -37,9 +37,9 @@ interface GetBlogResult {
   source: string;
 }
 
-export const getBlogs = async (): Promise<
-  (BlogFrontmatter & { fileName: string })[]
-> => {
+export const getBlogs = async (
+  includeAlt = false,
+): Promise<(BlogFrontmatter & { fileName: string })[]> => {
   const blogsDir = path.join(process.cwd(), "public/blogs/content");
   const fileNames = await fs.readdir(blogsDir);
 
@@ -57,7 +57,14 @@ export const getBlogs = async (): Promise<
     }),
   );
 
-  return blogs;
+  return includeAlt ? blogs : blogs.filter((blog) => !blog.alt);
+};
+
+export const getAltBlogs = async (
+  mainSlug: string,
+): Promise<(BlogFrontmatter & { fileName: string })[]> => {
+  const allBlogs = await getBlogs(true);
+  return allBlogs.filter((blog) => blog.alt === mainSlug);
 };
 
 /**

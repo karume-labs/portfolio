@@ -56,7 +56,7 @@ const RickRoll: React.FC = () => {
   const embedSrc = [
     `https://www.youtube.com/embed/${RICKROLL_VIDEO_ID}`,
     "?autoplay=1",
-    "&mute=0",
+    "&mute=1",
     "&enablejsapi=1",
     "&playsinline=1",
     "&loop=1",

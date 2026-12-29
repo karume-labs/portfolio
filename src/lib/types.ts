@@ -8,4 +8,5 @@ export interface BlogFrontmatter {
   tags: string[];
   "TL;DR": string;
   readingTime: string;
+  alt?: string;
 }
