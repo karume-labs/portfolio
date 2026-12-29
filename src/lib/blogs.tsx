@@ -57,7 +57,10 @@ export const getBlogs = async (
     }),
   );
 
-  return includeAlt ? blogs : blogs.filter((blog) => !blog.alt);
+  const filtered = includeAlt ? blogs : blogs.filter((blog) => !blog.alt);
+  return filtered.sort(
+    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+  );
 };
 
 export const getAltBlogs = async (
