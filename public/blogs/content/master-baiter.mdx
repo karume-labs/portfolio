@@ -1,9 +1,9 @@
 ---
 title: "Master Baiter: Baiting Users Before Building Features"
-description: "Why building features before validating demand is a trap, and how to use bait buttons and analytics to measure real user intent."
+description: "Why building features before testing the waters is a trap, and how to cast bait buttons and track bites before you reel in the engineering."
 date: "2026-12-29"
 slug: "master-baiter"
-image: "/blogs/cover-images/master-baiter.png"
+image: "/blogs/cover-images/master-baiter.webp"
 caption: "Achievement Unlocked: Master Baiter"
 tags:
   - product
@@ -13,20 +13,20 @@ tags:
   - engineering
 readingTime: "4 min"
 alt: "eps1.7_h0n3yp0tt1ng-us3rs"
-TL;DR: "Not sure if a feature is worth building? Don't brute-force it. Drop a bait button in the app, track how many users bite, and let real data—not guesswork—decide if it deserves to be built."
+TL;DR: "Not sure if a feature is worth building? Don't brute-force it. Cast a bait button into the app, track how many users nibble, and let real data—not guesswork—decide if it's a keeper."
 ---
 
 ### Introduction
 
 We have all been there: you have an idea for a new feature, it sounds great in your head, and you are tempted to spend the next two weeks building the backend, wiring up the UI, and shipping it to production.
 
-Then you launch it, and nobody touches it.
+Then you launch it, and the waters are dead calm. Not a single nibble.
 
-When you aren't sure about a feature—and you don't want to waste weeks building something nobody touches—the rule is simple:
+When you aren't sure about a feature—and you don't want to sink weeks of engineering into an empty pond—the rule is simple:
 
 > "If you're not sure about a feature and don't have the time or resources to brute-force it, work with data."
 
-The fastest way to get that data is to become a **Master Baiter**.
+The fastest way to test the waters is to become a **Master Baiter**.
 
 ---
 
@@ -38,21 +38,21 @@ Baiting users (also known as fake-door testing) is straightforward:
 
 It looks like a normal button, tab, or menu item in your app. The difference? There is no feature behind it yet—just a shiny lure.
 
-Instead of spending weeks on implementation, you cast the line, attach an analytics event to it, and watch who bites. Every user who clicks that button is telling you, with real behavior rather than survey politeness, *"I actually want this."*
+Instead of spending weeks building the whole boat before checking if the fish are biting, you cast the line, attach an analytics hook to it, and watch your bobber. Every user who clicks that button is telling you, with real behavior rather than survey politeness, *"I'm taking the bait."*
 
 ---
 
-### How to Set It Up Cleanly
+### How to Rig Your Tackle Cleanly
 
-1. **Cast the lure naturally:** Put the button or trigger where the feature would genuinely live in your UI—*"have it on the app as usual."* Don't hide it, and don't over-hype it; let normal user traffic find it.
-2. **Track the bites:** Fire an event to your analytics dashboard whenever someone clicks it (e.g., `bait_feature_clicked`) so you *"have a way to track the traffic that goes into interacting with the button."*
-3. **Give a graceful response:** Don't leave the user staring at a broken link or a 404. Show a clean modal or toast: *"Coming soon—we're working on this!"* or offer a quick waitlist/notify-me option.
-4. **Make the call:** Give it a week or two, look at the numbers, and *"based on your own judgment, see if it is worth implementing the feature."* If nobody is biting, you just saved yourself weeks of wasted engineering. If the traffic is there, you now have the conviction to build it for real.
+1. **Cast the lure naturally:** Put the button or trigger where the feature would genuinely live in your UI—*"have it on the app as usual."* Don't hide it in the weeds, and don't over-chum the waters; let normal user traffic swim past it.
+2. **Track the bites:** Fire an event to your analytics dashboard whenever someone clicks it (e.g., `bait_feature_clicked`) so you *"have a way to track the traffic that goes into interacting with the button."* Distinguish between curious nibbles and genuine repeat interest.
+3. **Catch and release gracefully:** Don't leave the user tangled in a broken link or a dead-end 404. Show a clean modal or toast: *"Coming soon—we're working on this!"* or offer a quick waitlist/notify-me option.
+4. **Decide if it's a keeper:** Give it a week or two, check your haul, and *"based on your own judgment, see if it is worth implementing the feature."* If nobody is biting, cut the line—you just saved yourself weeks of wasted engineering. If the school is there, reel it in and build it for real.
 
 ---
 
 ### Conclusion
 
-Stop guessing what users want and stop brute-forcing features into existence on a hunch. Cast the bait first, track the bites, and only build the feature if people actually try to take it.
+Stop guessing what's swimming beneath the surface and stop brute-forcing features into existence on a hunch. Cast the bait first, track the bites, and only build the feature if users actually take the hook.
 
 Going to implement? You might wanna check out [feature flags](/blogs/feature-flags).
