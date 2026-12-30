@@ -4,7 +4,7 @@ description: "How a single over-engineered AI prompt became a lightweight Androi
 date: "2026-12-30"
 slug: "emulation-is-the-sincerest-form-of-flattery"
 image: "/blogs/cover-images/emulation-is-the-sincerest-form-of-flattery.webp"
-caption: "Copying the phone, one Sharingan at a time"
+caption: "I spy with my little eye"
 tags:
   - android
   - emulator
@@ -22,7 +22,7 @@ TL;DR: "A single bash script sets up a lightweight Android 16 (API 36) x86_64 em
 
 There are seven Expo / React Native apps sitting in my `/mnt/p5/CODEINE` workspace right now: `cue`, `tally`, `miru`, `pennywise`, `seiyuu`, `yoink`, and `doki`. Most of them look like ordinary Expo apps from the outside, but a few have stopped being "Expo Go and chill": local Kotlin modules, MMKV/Nitro, video pipelines, widgets, background services, `expo-updates`, `expo-dev-client`.
 
-My Xiaomi phone runs Android 17 (API 37) and is permanently attached over ADB. That's great for testing real hardware, but it's a terrible daily driver for native debug loops: builds crawl through arm64 compilation, installs occupy the phone, and every Metro reload competes with whatever else is on the device.
+My Poco X8 Pro — 24 GB RAM (12+12), 512 GB storage, a 6500 mAh battery with 100 W wired charging and 27 W reverse charging, a 6.59-inch display, and HyperOS 4 — runs Android 17 (API 37) and is permanently attached over ADB. That's great for testing real hardware, but it's a terrible daily driver for native debug loops: builds crawl through arm64 compilation, installs occupy the phone, and every Metro reload competes with whatever else is on the device.
 
 So I asked an AI agent to build a proper lightweight emulator setup in one pass. The result is a single bash script (plus a README), published as the [`lite-emul8a` gist](https://gist.github.com/karume-labs/c51a0996638fd8b283eae0b78d099b3f), that recreates the whole thing from a clean Arch Linux install: SDK packages, an Android 16 AVD, the `emu` launcher, zsh PATH wiring, and a Hyprland floating rule.
 
@@ -64,7 +64,7 @@ The machine is an Arch Linux + Hyprland desktop on an 8th-gen Core i7 with 16 GB
 - `/dev/kvm` exists and is readable/writable, so the emulator gets hardware virtualization.
 - JDK 17 is installed, and the Intel GPU has the `vulkan-intel` ICD, so `-gpu host` has a path to work.
 - There was already a user-owned SDK at `/opt/android-sdk`, so the script reuses it instead of the `~/Android/Sdk` path from the prompt. No sudo, no Android Studio.
-- The physical phone is a Xiaomi `2511FPC34G` with serial `Q8WOHQNV7DMJHQIN`: Android 17 / SDK 37, `arm64-v8a` only, 1268×2756 physical at 520 dpi (416 dpi override), which works out to a logical 390×847 dp.
+- The physical phone is a Poco X8 Pro (`2511FPC34G`) with 24 GB RAM (12+12), 512 GB storage, a 6500 mAh battery, 100 W wired charging, 27 W reverse charging, a 6.59-inch display, and HyperOS 4, with serial `Q8WOHQNV7DMJHQIN`: Android 17 / SDK 37, `arm64-v8a` only, 1268×2756 physical at 520 dpi (416 dpi override), which works out to a logical 390×847 dp.
 
 That last point changes everything about day-to-day commands: with two devices attached, plain `adb`, `adb install`, `adb shell`, and even a bare `adb emu kill` are ambiguous. Every command in the workflow targets `emulator-5554` explicitly with `-s`, or sets `ANDROID_SERIAL=emulator-5554`.
 
@@ -429,7 +429,7 @@ The rules that go with them:
 - **RAM is the real constraint, not disk.** With Metro, an editor, and Gradle open, the host has roughly 4 GB free. A 2 GB AVD with 4 cores and a 6 GB data partition fits; a second AVD or a 4 GB RAM bump does not.
 - **Two devices means explicit serials everywhere.** `ANDROID_SERIAL=emulator-5554` covers raw ADB. Expo CLI needs `--device expo_test` or a manual deep link because `expo start` + `a` looks at `devices[0]` and ignores `ANDROID_SERIAL`.
 - **Keep ADB local.** It listens on `127.0.0.1:5037` only. No `adb tcpip`, no external binding.
-- **The emulator is not the phone.** Cameras, audio, push, Google sign-in, arm64-only builds, and anything that needs real radios belong on the Xiaomi. The emulator is for fast JS/native iteration, screenshots, UI trees, and logcat.
+- **The emulator is not the phone.** Cameras, audio, push, Google sign-in, arm64-only builds, and anything that needs real radios belong on the Poco X8 Pro. The emulator is for fast JS/native iteration, screenshots, UI trees, and logcat.
 
 ### Conclusion
 
