@@ -38,26 +38,30 @@ So I asked an AI agent to build a proper lightweight emulator setup in one pass.
 
 The starting point wasn't a lazy "install the Android emulator" request. It was a full role prompt, originally drafted with Claude, that read like a runbook. It opened with:
 
-> "ROLE  
-> You are setting up a lightweight Android emulator on my laptop for testing React Native / Expo apps, and wiring it so you can control it yourself afterward. Do the whole job in one pass: install, configure, verify, then report. Only stop to ask me if a step needs sudo or a re-login.
->
-> MY MACHINE  
-> - Arch Linux, Hyprland (Wayland), Core i7 8th gen (4 cores / 8 threads), 16 GB RAM, 16 GB swap  
-> - Stack: Expo / React Native, TypeScript, Bun  
-> - Goal: lightest capable emulator, fast boot, usable alongside Metro and my editor"
+```text
+ROLE
+You are setting up a lightweight Android emulator on my laptop for testing React Native / Expo apps, and wiring it so you can control it yourself afterward. Do the whole job in one pass: install, configure, verify, then report. Only stop to ask me if a step needs sudo or a re-login.
+
+MY MACHINE
+- Arch Linux, Hyprland (Wayland), Core i7 8th gen (4 cores / 8 threads), 16 GB RAM, 16 GB swap
+- Stack: Expo / React Native, TypeScript, Bun
+- Goal: lightest capable emulator, fast boot, usable alongside Metro and my editor
+```
 
 What made it useful wasn't the happy path. It was the constraints and the failure handling:
 
-> "CONSTRAINTS  
-> - Prefer a user-local install in ~/Android/Sdk so no sudo is needed...  
-> - Don't touch my existing dotfiles beyond appending clearly marked env vars...  
-> - Don't install the full Android Studio IDE.  
-> - Use a dedicated test AVD with no Google account signed in.  
-> - Never expose adb beyond localhost (no `adb tcpip`, no binding 5037 to 0.0.0.0).  
-> - Make every step idempotent so re-running is safe.
->
-> FAILURE HANDLING  
-> If a step fails, diagnose and fix it yourself (check logs, try the documented fallback), retry once, and only then ask me. Don't skip verification steps, and don't claim success unless adb sees the device and a screenshot proves the screen renders."
+```text
+CONSTRAINTS
+- Prefer a user-local install in ~/Android/Sdk so no sudo is needed...
+- Don't touch my existing dotfiles beyond appending clearly marked env vars...
+- Don't install the full Android Studio IDE.
+- Use a dedicated test AVD with no Google account signed in.
+- Never expose adb beyond localhost (no `adb tcpip`, no binding 5037 to 0.0.0.0).
+- Make every step idempotent so re-running is safe.
+
+FAILURE HANDLING
+If a step fails, diagnose and fix it yourself (check logs, try the documented fallback), retry once, and only then ask me. Don't skip verification steps, and don't claim success unless adb sees the device and a screenshot proves the screen renders.
+```
 
 Then it walked through nine steps: preflight KVM/Java checks, `pacman` dependencies, a command-line-only SDK install, AVD creation, `~/.local/bin/emu`, a Hyprland float rule, first-boot verification with a screenshot, Expo integration, an `AGENTS.md` control layer, and a short final report. It also explicitly said to ask first before adding `mobile-mcp` — never install it silently. (It's still not installed, by the way.)
 
