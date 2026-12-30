@@ -1,0 +1,446 @@
+---
+title: "Emulation Is the Sincerest Form of Flattery"
+description: "How a single over-engineered AI prompt became a lightweight Android 16 emulator, a one-command launcher, and a reproducible setup script for native Expo and React Native debug builds."
+date: "2026-12-30"
+slug: "emulation-is-the-sincerest-form-of-flattery"
+image: "/blogs/cover-images/emulation-is-the-sincerest-form-of-flattery.webp"
+caption: "Copying the phone, one Sharingan at a time"
+tags:
+  - android
+  - emulator
+  - expo
+  - react-native
+  - native
+  - adb
+  - linux
+  - workflow
+readingTime: "11 min"
+TL;DR: "A single bash script sets up a lightweight Android 16 (API 36) x86_64 emulator on Arch Linux with KVM, host GPU acceleration, Quick Boot, a one-command `emu` launcher, shell PATH wiring, and a Hyprland floating rule. Everything lives in karume-labs/lite-emul8a, and the workflow is built around always targeting emulator-5554 while a physical arm64 phone stays connected."
+---
+
+### Introduction
+
+There are seven Expo / React Native apps sitting in my `/mnt/p5/CODEINE` workspace right now: `cue`, `tally`, `miru`, `pennywise`, `seiyuu`, `yoink`, and `doki`. Most of them look like ordinary Expo apps from the outside, but a few have stopped being "Expo Go and chill": local Kotlin modules, MMKV/Nitro, video pipelines, widgets, background services, `expo-updates`, `expo-dev-client`.
+
+My Xiaomi phone runs Android 17 (API 37) and is permanently attached over ADB. That's great for testing real hardware, but it's a terrible daily driver for native debug loops: builds crawl through arm64 compilation, installs occupy the phone, and every Metro reload competes with whatever else is on the device.
+
+So I asked an AI agent to build a proper lightweight emulator setup in one pass. The result is a single bash script, [`lite-emul8a/setup.sh`](https://github.com/karume-labs/lite-emul8a/blob/main/setup.sh), that recreates the whole thing from a clean Arch Linux install: SDK packages, an Android 16 AVD, the `emu` launcher, zsh PATH wiring, and a Hyprland floating rule.
+
+### The prompt that started it all
+
+The starting point wasn't a lazy "install the Android emulator" request. It was a full role prompt, originally drafted with Claude, that read like a runbook. It opened with:
+
+```text
+ROLE
+You are setting up a lightweight Android emulator on my laptop for testing React Native / Expo apps, and wiring it so you can control it yourself afterward. Do the whole job in one pass: install, configure, verify, then report. Only stop to ask me if a step needs sudo or a re-login.
+
+MY MACHINE
+- Arch Linux, Hyprland (Wayland), Core i7 8th gen (4 cores / 8 threads), 16 GB RAM, 16 GB swap
+- Stack: Expo / React Native, TypeScript, Bun
+- Goal: lightest capable emulator, fast boot, usable alongside Metro and my editor
+```
+
+What made it useful wasn't the happy path. It was the constraints and the failure handling:
+
+```text
+CONSTRAINTS
+- Prefer a user-local install in ~/Android/Sdk so no sudo is needed...
+- Don't touch my existing dotfiles beyond appending clearly marked env vars...
+- Don't install the full Android Studio IDE.
+- Use a dedicated test AVD with no Google account signed in.
+- Never expose adb beyond localhost (no `adb tcpip`, no binding 5037 to 0.0.0.0).
+- Make every step idempotent so re-running is safe.
+
+FAILURE HANDLING
+If a step fails, diagnose and fix it yourself (check logs, try the documented fallback), retry once, and only then ask me. Don't skip verification steps, and don't claim success unless adb sees the device and a screenshot proves the screen renders.
+```
+
+Then it walked through nine steps: preflight KVM/Java checks, `pacman` dependencies, a command-line-only SDK install, AVD creation, `~/.local/bin/emu`, a Hyprland float rule, first-boot verification with a screenshot, Expo integration, an `AGENTS.md` control layer, and a short final report. It also explicitly said to ask first before adding `mobile-mcp` — never install it silently. (It's still not installed, by the way.)
+
+### Preflight: KVM, Java, and a very real phone
+
+The machine is an Arch Linux + Hyprland desktop on an 8th-gen Core i7 with 16 GB RAM (and 16 GB swap). The important details:
+
+- `/dev/kvm` exists and is readable/writable, so the emulator gets hardware virtualization.
+- JDK 17 is installed, and the Intel GPU has the `vulkan-intel` ICD, so `-gpu host` has a path to work.
+- There was already a user-owned SDK at `/opt/android-sdk`, so the script reuses it instead of the `~/Android/Sdk` path from the prompt. No sudo, no Android Studio.
+- The physical phone is a Xiaomi `2511FPC34G` with serial `Q8WOHQNV7DMJHQIN`: Android 17 / SDK 37, `arm64-v8a` only, 1268×2756 physical at 520 dpi (416 dpi override), which works out to a logical 390×847 dp.
+
+That last point changes everything about day-to-day commands: with two devices attached, plain `adb`, `adb install`, `adb shell`, and even a bare `adb emu kill` are ambiguous. Every command in the workflow targets `emulator-5554` explicitly with `-s`, or sets `ANDROID_SERIAL=emulator-5554`.
+
+### One emulator, seven apps: why API 36, x86_64, and Google APIs
+
+The prompt originally asked for API 35, and the first API 35 AVD worked fine: host GPU booted, Quick Boot worked, and the home screen rendered. Then we did the boring thing and read the repos. Every mobile app targets SDK 36; `seiyuu` (Expo 58 / RN 0.88.1) compiles with `compileSdk 37`, `buildTools 37.0.0`, AGP 9.2.1, Gradle 9.4.1, and NDK 27.1; and the physical phone already covers Android 17 / API 37.
+
+So the AVD moved to `system-images;android-36;google_apis;x86_64` (Android 16), and the script also installs the SDK 37 platform/build-tools plus NDK 27.1 and CMake 3.22.1 so native builds for `seiyuu` and the other apps have what they need.
+
+- **API 36 (Android 16), not 35 or 37:** all apps target SDK 36. The phone covers API 37, and the emulator covers the target the apps actually ship against.
+- **`google_apis`, not Play Store or plain AOSP:** features like Google Cast, notifications/push, and speech expect Google Play services. The Google APIs image is a userdebug image with no Play Store login and no Google account.
+- **x86_64, not arm64:** the host is x86_64 with KVM, so x86_64 runs native and fast. The system image does include ARM translation (`ro.product.cpu.abilist=x86_64,arm64-v8a`), but relying on ARM translation for daily native work is painfully slow. The physical phone is the arm64 device.
+- **Pixel 5 profile:** 1080×2340 at 440 dpi = 393×851 dp, close to the phone's stock 390×847 dp. "Pixel" is only the hardware profile; the apps' layouts don't depend on the brand.
+- **2 GB RAM, 4 vCPUs, 6 GB data:** this host runs tight with Metro, an editor, and Gradle already open (roughly 11 Gi used, around 4 Gi available), so a 2 GB AVD is the sweet spot. The 6 GB data partition holds multiple debug builds.
+- **Cameras and audio off, host GPU on:** the emulator stays lean. Test camera, microphone, speaker, Google sign-in, and push behavior on the real phone.
+
+### What lives in `lite-emul8a`
+
+The whole setup is reproducible from one repository: [`karume-labs/lite-emul8a`](https://github.com/karume-labs/lite-emul8a).
+
+```sh
+git clone https://github.com/karume-labs/lite-emul8a.git
+cd lite-emul8a
+./setup.sh
+```
+
+`setup.sh` is a single self-contained bash script with a handful of options: `--sdk-root DIR`, `--avd-name NAME`, `--recreate`, `--no-system-deps`, and `--help`. Environment overrides include `CMDLINE_TOOLS_URL`, `SKIP_SHELL=1`, and `SKIP_HYPR=1`. Re-running it is safe: it keeps an existing AVD and its data when the image matches, and only recreates the AVD if it's missing, points at a different image, or `--recreate` is passed.
+
+It does five jobs:
+
+1. **Preflight and prerequisites.** It checks `/dev/kvm` exists and is readable/writable, refuses to continue otherwise, warns when no Vulkan ICD is present, and installs missing `jdk17-openjdk`, `unzip`, `curl`, or `vulkan-intel` via `pacman` only when needed.
+2. **Bootstrap the SDK tools.** If `cmdline-tools/latest/bin/sdkmanager` is missing, it downloads the pinned command-line tools zip into the SDK root, then accepts licenses and installs the pinned packages.
+3. **Create or update the AVD.** `avdmanager create avd --force --name expo_test --package "$IMAGE" --device pixel_5` with `echo no` for the custom hardware profile prompt, followed by in-place config updates that collapse duplicate keys and verify every value afterward.
+4. **Write the launcher.** `~/.local/bin/emu` with host GPU, no audio, no boot animation, no metrics, `--headless`, `--safe`, and `--cold`.
+5. **Wire the desktop.** A guarded zsh PATH block and a guarded Hyprland float rule, both idempotent.
+
+#### Pinned SDK packages
+
+```bash
+SDK_ROOT="${ANDROID_HOME:-/opt/android-sdk}"
+AVD_NAME="expo_test"
+
+DEVICE_PROFILE="pixel_5"
+IMAGE="system-images;android-36;google_apis;x86_64"
+CMDLINE_TOOLS_URL="${CMDLINE_TOOLS_URL:-https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip}"
+
+SDK_PACKAGES=(
+    "platform-tools"
+    "emulator"
+    "platforms;android-36"
+    "platforms;android-37.0"
+    "build-tools;36.0.0"
+    "build-tools;37.0.0"
+    "ndk;27.1.12297006"
+    "cmake;3.22.1"
+    "$IMAGE"
+)
+```
+
+The `sdkmanager` in the latest command-line tools now prints a deprecation warning and delegates to the newer `android` CLI under the hood. It still works; the warning is noise. (It also says `--licenses` is no longer needed, but keeping the acceptance step costs nothing.)
+
+#### The AVD config
+
+```ini
+abi.type=x86_64
+hw.cpu.arch=x86_64
+hw.ramSize=2048
+hw.cpu.ncore=4
+disk.dataPartition.size=6G
+hw.camera.back=none
+hw.camera.front=none
+hw.audioInput=no
+hw.audioOutput=no
+hw.gpu.enabled=yes
+hw.gpu.mode=host
+PlayStore.enabled=no
+fastboot.forceFastBoot=yes
+fastboot.forceColdBoot=no
+fastboot.forceChosenSnapshotBoot=no
+```
+
+The `fastboot.*` flags are what enable Quick Boot: the emulator saves a snapshot on exit and restores it on the next launch instead of cold-booting Android every time.
+
+#### The `emu` launcher
+
+```sh
+#!/usr/bin/env sh
+# Usage: emu [--headless] [--safe] [--cold]
+set -eu
+
+sdk="${ANDROID_HOME:-/opt/android-sdk}"
+emu_bin="$sdk/emulator/emulator"
+if [ ! -x "$emu_bin" ]; then
+    emu_bin="$(command -v emulator 2>/dev/null || true)"
+fi
+if [ -z "$emu_bin" ] || [ ! -x "$emu_bin" ]; then
+    echo "emu: Android emulator binary not found (looked in $sdk/emulator and PATH)" >&2
+    exit 1
+fi
+
+gpu="host"
+extra=""
+for arg in "$@"; do
+    case "$arg" in
+        --headless) extra="$extra -no-window" ;;
+        --safe) gpu="swiftshader_indirect" ;;
+        --cold) extra="$extra -no-snapshot-load" ;;
+        -h|--help)
+            echo "usage: emu [--headless] [--safe] [--cold]"
+            exit 0
+            ;;
+        *)
+            echo "emu: unknown option: $arg (try --help)" >&2
+            exit 2
+            ;;
+    esac
+done
+
+export QT_QPA_PLATFORM=xcb
+exec "$emu_bin" -avd "expo_test" -gpu "$gpu" -no-audio -no-boot-anim -no-metrics $extra
+```
+
+Three details matter here:
+
+- `QT_QPA_PLATFORM=xcb` makes the emulator's Qt window run through XWayland, which is what Hyprland sees. Its window class comes out as `Emulator`.
+- `-gpu host` uses the Intel Vulkan stack on this machine. If a driver update ever breaks host rendering, `emu --safe` switches to `swiftshader_indirect`.
+- `emu --headless` adds `-no-window` for CI or agent runs, and `emu --cold` skips the saved snapshot when the Quick Boot state is stale.
+
+#### Shell and Hyprland wiring
+
+Both config changes are wrapped in `lite-emul8a` markers, so reruns can strip and rewrite them cleanly. The zsh block adds `~/.local/bin`, the SDK's `emulator`, `cmdline-tools/latest/bin`, and `platform-tools` to PATH:
+
+```zsh
+# >>> lite-emul8a >>>
+# Android emulator + SDK tools (PATH block managed by lite-emul8a/setup.sh).
+export ANDROID_HOME="${ANDROID_HOME:-/opt/android-sdk}"
+export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) export PATH="$HOME/.local/bin:$PATH" ;;
+esac
+case ":$PATH:" in
+  *":$ANDROID_HOME/emulator:"*) ;;
+  *) export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH" ;;
+esac
+# <<< lite-emul8a <<<
+```
+
+For Hyprland, this machine uses the HyDE Lua config (`hyprland.lua`), so the script appends a native window rule:
+
+```lua
+-- >>> lite-emul8a >>>
+hl.window_rule({
+    name = "float-emulator",
+    match = { class = "^(Emulator)$" },
+    float = true,
+})
+-- <<< lite-emul8a <<<
+```
+
+If a machine only has `hyprland.conf`, the script falls back to the classic `windowrulev2 = float,class:^(Emulator)$` syntax instead. It only triggers `hyprctl reload` when a Hyprland instance signature is present.
+
+### First boot, logs, and proof
+
+The script exited 0 after downloading and unzipping the API 36 image, detected that the old AVD still pointed at API 35, and recreated it:
+
+```text
+==> AVD 'expo_test' uses 'system-images/android-35/google_apis/x86_64/' instead of 'system-images/android-36/google_apis/x86_64/'; recreating
+==> Removing previous AVD 'expo_test'
+==> Creating AVD 'expo_test' (system-images;android-36;google_apis;x86_64, profile pixel_5, no Google account)
+==> Writing launcher /home/karume/.local/bin/emu
+==> Updating zsh PATH block in /home/karume/.config/zsh/.zshrc
+==> Hyprland float rule already present in /home/karume/.config/hypr/hyprland.lua
+==> Setup complete
+```
+
+A second run was a no-op for the device: `AVD 'expo_test' already uses system-images/android-36/google_apis/x86_64/; preserving data`.
+
+The first boot with `emu` — no snapshot yet — took about two minutes (the emulator logged `Boot completed in 129384 ms`). After letting it shut down and save the Quick Boot snapshot, boot times settled down:
+
+- `emu --cold` (fresh Android boot, skip the snapshot): **47 s** (`Boot completed in 46746 ms`).
+- `emu` (windowed Quick Boot): **~19 s** to `sys.boot_completed=1`; restoring the snapshot took 12.3 s.
+- `emu --headless` (Quick Boot, no window): **~10 s**; snapshot restore took 3.9 s.
+- Saving the snapshot on `adb -s emulator-5554 emu kill`: 13–21 s. Wait for QEMU to exit before the next launch.
+
+Properties from the running AVD:
+
+```sh
+$ adb -s emulator-5554 shell getprop ro.build.version.release
+16
+$ adb -s emulator-5554 shell getprop ro.build.version.sdk
+36
+$ adb -s emulator-5554 shell getprop ro.build.version.security_patch
+2025-07-05
+$ adb -s emulator-5554 shell getprop ro.product.model
+sdk_gphone64_x86_64
+$ adb -s emulator-5554 shell getprop ro.product.cpu.abi
+x86_64
+$ adb -s emulator-5554 shell getprop ro.product.cpu.abilist
+x86_64,arm64-v8a
+$ adb -s emulator-5554 shell wm size
+Physical size: 1080x2340
+$ adb -s emulator-5554 shell wm density
+Physical density: 440
+```
+
+`ss -ltnp` showed the ADB server on `127.0.0.1:5037` only, with the emulator's 5554/5555 ports also bound to loopback. `hyprctl clients -j` returned the main window with `"class": "Emulator"`, `"title": "Android Emulator - expo_test:5554"`, and `"floating": true`. Expo Go 57.0.9 installed from the cached APK, `miru` bundled, and the game was playable.
+
+```jsx
+<div className="flex justify-center w-full my-8">
+  <img src="/blogs/cover-images/emulation-emulator-home.webp" alt="Android 16 API 36 emulator home screen" className="rounded-xl shadow-lg max-h-[500px] object-contain" />
+</div>
+```
+
+Here is the unglamorous proof, trimmed from `/tmp/emu36_host.log` on first launch:
+
+```text
+INFO         | Android emulator version 37.3.10.0 (build_id 16970787) (CL:N/A)
+INFO         | Graphics backend: gfxstream
+INFO         | Found systemPath /opt/android-sdk/system-images/android-36/google_apis/x86_64/
+INFO         | Increasing RAM size to 2560MB
+ERROR        | Your GPU cannot be used for hardware rendering. Consider using software rendering.
+INFO         | emuglConfig_init: vulkan_mode_selected:host gles_mode_selected:host
+INFO         | emuglConfig_get_vulkan_hardware_gpu_support_info: Found physical GPU 'Intel(R) UHD Graphics 620 (KBL GT2)', type: VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, apiVersion: 1.4.363, driverVersion: 26.3.3
+INFO         | Loading snapshot 'default_boot'...
+WARNING      | Failed to load snapshot 'default_boot'
+INFO         | Boot completed in 129384 ms
+```
+
+The `ERROR` line is misleading startup noise on this machine: the emulator immediately picks Vulkan host rendering and the Intel UHD 620, and the launcher renders fine. `emu --safe` is there if a future driver update makes that error real.
+
+After the first clean shutdown saved the snapshot, the next launch looked much better:
+
+```text
+INFO         | Loading snapshot 'default_boot'...
+INFO         | Successfully loaded snapshot 'default_boot' using 12282 ms
+```
+
+For the Expo Go test I reused the cached APK and pointed Metro at port 8082 because another project's dev server was already on 8081:
+
+```sh
+adb -s emulator-5554 install -r /tmp/expo-go-57.apk
+(cd /mnt/p5/CODEINE/miru && bunx expo start --port 8082 --localhost)
+adb -s emulator-5554 reverse tcp:8082 tcp:8082
+adb -s emulator-5554 shell am start -a android.intent.action.VIEW -d "exp://127.0.0.1:8082"
+```
+
+```text
+Performing Streamed Install
+Success
+...
+Android Bundled 8246ms node_modules/expo-router/entry.js (4046 modules)
+```
+
+The ADB server stays local-only, bound to `127.0.0.1:5037`; nothing in the setup runs `adb tcpip` or exposes it on another interface. And Hyprland sees the emulator as a floating client:
+
+```sh
+hyprctl clients -j | jq '.[] | select(.class == "Emulator") | {class, title, floating}'
+```
+
+```json
+{
+  "class": "Emulator",
+  "title": "Android Emulator - expo_test:5554",
+  "floating": true
+}
+```
+
+### Two devices, one ADB: emulator-5554 vs the phone
+
+With the phone plugged in, `adb devices -l` shows both `emulator-5554` and `Q8WOHQNV7DMJHQIN`. Raw ADB is easy: use `-s emulator-5554` or export `ANDROID_SERIAL=emulator-5554`.
+
+Expo CLI has its own quirks, and a few of them cost real time to uncover:
+
+- `expo start` followed by `a` picks `devices[0]` from the device list and does **not** honor `ANDROID_SERIAL`. With the phone connected, that usually means it opens on the phone.
+- `expo run:android` supports `-d, --device [device]`. It resolves the argument against the device **name** from `adb -s <serial> emu avd name` — which is `expo_test`, not `emulator-5554`.
+- For debug builds, Expo inspects the selected device's ABI list and passes it to Gradle, so you get an x86_64 debug build instead of all four ABIs. For direct Gradle builds, pass `-PreactNativeArchitectures=x86_64` yourself, then install the matching ABI split from `output-metadata.json`.
+
+The resulting day-to-day loop:
+
+```sh
+# Start the emulator (host GPU + Quick Boot)
+emu
+
+# Wait, then always target the emulator explicitly
+adb -s emulator-5554 wait-for-device
+until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do
+  sleep 1
+done
+
+# Native debug build on the emulator (AVD name, not the serial)
+bunx expo run:android --device expo_test
+
+# Or manual Metro deep link
+adb -s emulator-5554 reverse tcp:8081 tcp:8081
+adb -s emulator-5554 shell am start -a android.intent.action.VIEW -d "exp://127.0.0.1:8081"
+
+# Direct Gradle build for x86_64, then explicit install
+(cd android && ./gradlew assembleDebug -PreactNativeArchitectures=x86_64)
+adb -s emulator-5554 install -r android/app/build/outputs/apk/debug/app-x86_64-debug.apk
+
+# Stop and let Quick Boot save its snapshot
+adb -s emulator-5554 emu kill
+```
+
+### The native-code reality check
+
+An emulator only helps if the APK you build can actually run on it. Auditing the seven apps turned up the usual Expo split: some run in Expo Go, some need a development build, and a couple are genuinely phone-shaped.
+
+- **`miru`** — Expo 57 / RN 0.86.3, no custom native modules. Runs in Expo Go (Expo Go 57.0.9 verified on `emulator-5554`); `x86_64` is enabled for native debug builds.
+- **`doki`** — Expo 56 / RN 0.85.3, managed project with no `android/` directory until prebuild, simple Reanimated/Worklets. Expo Go or `expo prebuild` + debug build.
+- **`tally`** — Expo 57 / RN 0.86.3, uses `expo-dev-client`, `expo-updates`, MMKV/Nitro, `react-native-android-widget`, and a local `with-live-workout-service` Kotlin/manifest plugin. Needs a development build, not Expo Go; x86_64 is enabled.
+- **`yoink`** — Expo 57 / RN 0.86.2, local Kotlin `yoink-muxer` module, plugins that inject `ShareReceiverService.kt` / `ShareReceiverActivity.kt`, MMKV/Nitro, SQLite. x86_64 is enabled.
+- **`seiyuu`** — Expo 58 / RN 0.88.1, compiles with `compileSdk 37`, `buildTools 37.0.0`, AGP 9.2.1, Gradle 9.4.1, NDK 27.1.12297006. x86_64 is enabled, which is why the setup installs the API 37 SDK packages even though the AVD runs API 36.
+- **`pennywise`** — Expo 57 / RN 0.86.3, local Kotlin modules for model attestation and SMS receiving. Its `plugins/withAbiFilters.js` forces `reactNativeArchitectures=arm64-v8a`, so normal builds are arm64-only and belong on the phone, not the x86_64 emulator.
+- **`cue`** — Expo 57 / RN 0.86.3, local Kotlin modules (`clip-exporter`, `cue-widgets`, `settings-permission`, `torrent-daemon`), video, Google Cast, `expo-widgets`, MMKV/Nitro, ExecuTorch, `expo-updates`. x86_64 is enabled, but `modules/torrent-daemon/android/libs/daemon.aar` ships only `arm64-v8a/libgojni.so` (built with `gomobile bind -target=android/arm64`), so torrent transfers need the phone.
+
+The `cue` debug build also had an instructive failure: an existing `app-x86_64-debug.apk` was missing ten native libraries present in the arm64 APK — including `libNitroMmkv.so`, `libNitroModules.so`, `libRnExecutorch.so`, `libexpo-modules-core.so`, `libreanimated.so`, and `libgojni.so`. The debug MMKV/Nitro AARs in that build only contained arm64 binaries even though the release AARs include x86_64. A clean x86_64 debug build is required before blaming the emulator.
+
+And the general rule: install with `adb`, not Expo Go, as soon as a project has local native modules or `expo-dev-client`. Here is `miru` running in Expo Go on the emulator:
+
+```jsx
+<div className="flex justify-center w-full my-8">
+  <img src="/blogs/cover-images/emulation-expo-go-miru.webp" alt="Miru running in Expo Go on the Android 16 emulator" className="rounded-xl shadow-lg max-h-[500px] object-contain" />
+</div>
+```
+
+### The agent control layer
+
+Because the whole point is letting an agent (or me on a lazy afternoon) drive the device without guessing coordinates, the setup writes tested commands into each project's `AGENTS.md`. I added the emulator sections to `tally/AGENTS.md` and `cue/AGENTS.md`:
+
+```sh
+adb -s emulator-5554 shell uiautomator dump /sdcard/ui.xml
+adb -s emulator-5554 shell cat /sdcard/ui.xml
+adb -s emulator-5554 exec-out screencap -p > /tmp/shot.png
+
+adb -s emulator-5554 shell input tap X Y
+adb -s emulator-5554 shell input swipe 500 1500 500 300 300
+adb -s emulator-5554 shell input text "hello"
+adb -s emulator-5554 shell input keyevent 4
+
+adb -s emulator-5554 logcat -d | tail -n 200
+adb -s emulator-5554 logcat '*:E'
+adb -s emulator-5554 shell am start -n com.example/.MainActivity
+adb -s emulator-5554 shell pm clear com.example
+adb -s emulator-5554 shell am start -a android.intent.action.VIEW -d "myapp://path"
+```
+
+The rules that go with them:
+
+- Prefer the UI hierarchy dump (`uiautomator`) over guessing coordinates from screenshots.
+- Add stable `testID` props to interactive components so the XML tree has reliable handles.
+- Always check `logcat` after a crash before retrying.
+- Use `KEYCODE_MENU` (82) for the dev menu, or press `r` in the Metro terminal to reload.
+- Ask before installing `mobile-mcp`; don't silently wire new MCP tooling into a project.
+
+### Lessons from the build
+
+- **The system image is the slow part.** The API 36 `google_apis` x86_64 image is about 1.9 GB compressed and took roughly 22 minutes to download here (around 1.4–1.6 MB/s). Everything else in the script finishes in seconds.
+- **Quick Boot saves on shutdown, not instantly.** After `adb -s emulator-5554 emu kill`, wait for the QEMU process to exit (snapshot save took up to around half a minute here) before relaunching. Relaunching too early gives you a cold boot; a stale snapshot is what `emu --cold` is for.
+- **Host GPU is worth it, but keep the fallback.** `-gpu host` through `vulkan-intel` boots and renders cleanly. `emu --safe` is one flag away if a driver update breaks it.
+- **RAM is the real constraint, not disk.** With Metro, an editor, and Gradle open, the host has roughly 4 GB free. A 2 GB AVD with 4 cores and a 6 GB data partition fits; a second AVD or a 4 GB RAM bump does not.
+- **Two devices means explicit serials everywhere.** `ANDROID_SERIAL=emulator-5554` covers raw ADB. Expo CLI needs `--device expo_test` or a manual deep link because `expo start` + `a` looks at `devices[0]` and ignores `ANDROID_SERIAL`.
+- **Keep ADB local.** It listens on `127.0.0.1:5037` only. No `adb tcpip`, no external binding.
+- **The emulator is not the phone.** Cameras, audio, push, Google sign-in, arm64-only builds, and anything that needs real radios belong on the Xiaomi. The emulator is for fast JS/native iteration, screenshots, UI trees, and logcat.
+
+### Conclusion
+
+Emulation really is the sincerest form of flattery: a 1.9 GB Android 16 image, a 2 GB AVD, and one script that pretends to be my phone while I break native builds on my laptop. It boots fast, floats neatly over Hyprland, stays out of the physical phone's way, and — most importantly — is reproducible from a fresh clone.
+
+Everything is in [`karume-labs/lite-emul8a`](https://github.com/karume-labs/lite-emul8a):
+
+```sh
+git clone https://github.com/karume-labs/lite-emul8a.git
+cd lite-emul8a
+./setup.sh
+```
+
+Then run `emu`, `bunx expo run:android --device expo_test`, and go build something native.
