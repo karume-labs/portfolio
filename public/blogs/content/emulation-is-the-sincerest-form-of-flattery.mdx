@@ -15,7 +15,7 @@ tags:
   - linux
   - workflow
 readingTime: "11 min"
-TL;DR: "A single bash script sets up a lightweight Android 16 (API 36) x86_64 emulator on Arch Linux with KVM, host GPU acceleration, Quick Boot, a one-command `emu` launcher, shell PATH wiring, and a Hyprland floating rule. Everything lives in karume-labs/lite-emul8a, and the workflow is built around always targeting emulator-5554 while a physical arm64 phone stays connected."
+TL;DR: "A single bash script sets up a lightweight Android 16 (API 36) x86_64 emulator on Arch Linux with KVM, host GPU acceleration, Quick Boot, a one-command `emu` launcher, shell PATH wiring, and a Hyprland floating rule. Everything is published as the lite-emul8a gist, and the workflow is built around always targeting emulator-5554 while a physical arm64 phone stays connected."
 ---
 
 ### Introduction
@@ -24,7 +24,7 @@ There are seven Expo / React Native apps sitting in my `/mnt/p5/CODEINE` workspa
 
 My Xiaomi phone runs Android 17 (API 37) and is permanently attached over ADB. That's great for testing real hardware, but it's a terrible daily driver for native debug loops: builds crawl through arm64 compilation, installs occupy the phone, and every Metro reload competes with whatever else is on the device.
 
-So I asked an AI agent to build a proper lightweight emulator setup in one pass. The result is a single bash script, [`lite-emul8a/setup.sh`](https://github.com/karume-labs/lite-emul8a/blob/main/setup.sh), that recreates the whole thing from a clean Arch Linux install: SDK packages, an Android 16 AVD, the `emu` launcher, zsh PATH wiring, and a Hyprland floating rule.
+So I asked an AI agent to build a proper lightweight emulator setup in one pass. The result is a single bash script (plus a README), published as the [`lite-emul8a` gist](https://gist.github.com/karume-labs/c51a0996638fd8b283eae0b78d099b3f), that recreates the whole thing from a clean Arch Linux install: SDK packages, an Android 16 AVD, the `emu` launcher, zsh PATH wiring, and a Hyprland floating rule.
 
 ### The prompt that started it all
 
@@ -81,12 +81,12 @@ So the AVD moved to `system-images;android-36;google_apis;x86_64` (Android 16), 
 - **2 GB RAM, 4 vCPUs, 6 GB data:** this host runs tight with Metro, an editor, and Gradle already open (roughly 11 Gi used, around 4 Gi available), so a 2 GB AVD is the sweet spot. The 6 GB data partition holds multiple debug builds.
 - **Cameras and audio off, host GPU on:** the emulator stays lean. Test camera, microphone, speaker, Google sign-in, and push behavior on the real phone.
 
-### What lives in `lite-emul8a`
+### What lives in the `lite-emul8a` gist
 
-The whole setup is reproducible from one repository: [`karume-labs/lite-emul8a`](https://github.com/karume-labs/lite-emul8a).
+The whole setup is reproducible from one public gist: [`lite-emul8a`](https://gist.github.com/karume-labs/c51a0996638fd8b283eae0b78d099b3f).
 
 ```sh
-git clone https://github.com/karume-labs/lite-emul8a.git
+git clone https://gist.github.com/karume-labs/c51a0996638fd8b283eae0b78d099b3f.git lite-emul8a
 cd lite-emul8a
 ./setup.sh
 ```
@@ -435,10 +435,10 @@ The rules that go with them:
 
 Emulation really is the sincerest form of flattery: a 1.9 GB Android 16 image, a 2 GB AVD, and one script that pretends to be my phone while I break native builds on my laptop. It boots fast, floats neatly over Hyprland, stays out of the physical phone's way, and — most importantly — is reproducible from a fresh clone.
 
-Everything is in [`karume-labs/lite-emul8a`](https://github.com/karume-labs/lite-emul8a):
+Everything is in the [`lite-emul8a` gist](https://gist.github.com/karume-labs/c51a0996638fd8b283eae0b78d099b3f):
 
 ```sh
-git clone https://github.com/karume-labs/lite-emul8a.git
+git clone https://gist.github.com/karume-labs/c51a0996638fd8b283eae0b78d099b3f.git lite-emul8a
 cd lite-emul8a
 ./setup.sh
 ```
