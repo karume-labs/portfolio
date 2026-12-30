@@ -44,7 +44,7 @@ export function VersionedLayoutUI({ children }: VersionedLayoutUIProps) {
     <>
       <NavigationPillDonut />
 
-      {/* Donut doesn't have a floating back to top button, it's inside the footer */}
+      <BackToTopButtonCupcake />
       <main className="flex-1 bg-background">{children}</main>
       <FooterDonut />
     </>

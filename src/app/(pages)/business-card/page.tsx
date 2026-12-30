@@ -2,6 +2,7 @@
 
 import { useVersion } from "@/components/providers/VersionProvider";
 import BusinessCardCupcake from "@/components/cupcake/core/BusinessCard";
+import BackToTopButton from "@/components/cupcake/core/BackToTopButton";
 import BusinessCardDonut from "@/components/donut/core/BusinessCard";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,7 @@ const BusinessCardPage = () => {
       )}
 
       {version === "cupcake" ? <BusinessCardCupcake /> : <BusinessCardDonut />}
+      <BackToTopButton />
     </main>
   );
 };
