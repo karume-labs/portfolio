@@ -15,7 +15,7 @@ tags:
   - linux
   - workflow
 readingTime: "13 min"
-TL;DR: "A single bash script sets up a lightweight Android 16 (API 36) x86_64 emulator on Arch Linux with KVM, host GPU acceleration, Quick Boot, a 1440×3120 display, external keyboard, host audio output and microphone, a one-command `emu` launcher, shell PATH wiring, a Hyprland floating rule, and a pairing helper that keeps the phone and side toolbar moving together. Everything is published as the lite-emul8a gist, and the workflow is built around always targeting emulator-5554 while a physical arm64 phone stays connected."
+TL;DR: "A single bash script sets up a lightweight Android 16 (API 36) x86_64 emulator on Arch Linux with KVM, host GPU acceleration, Quick Boot, a 1440×3120 display, external keyboard, host audio output and microphone, a one-command `emu` launcher, shell PATH wiring, a Hyprland floating rule, and a pairing helper that keeps the phone and side toolbar moving together, an optional rice step, and an interactive app picker. Everything is published as the lite-emul8a gist, and the workflow is built around always targeting emulator-5554 while a physical arm64 phone stays connected."
 ---
 
 ### Introduction
@@ -43,7 +43,7 @@ ROLE
 You are setting up a lightweight Android emulator on my laptop for testing React Native / Expo apps, and wiring it so you can control it yourself afterward. Do the whole job in one pass: install, configure, verify, then report. Only stop to ask me if a step needs sudo or a re-login.
 
 MY MACHINE
-- Arch Linux, Hyprland (Wayland), Core i7 8th gen (4 cores / 8 threads), 16 GB RAM, 16 GB swap
+- Arch Linux, Hyprland (Wayland)
 - Stack: Expo / React Native, TypeScript, Bun
 - Goal: lightest capable emulator, fast boot, usable alongside Metro and my editor
 ```
@@ -67,10 +67,10 @@ Then it walked through nine steps: preflight KVM/Java checks, `pacman` dependenc
 
 ### Preflight: KVM, Java, and a very real phone
 
-The machine is an Arch Linux + Hyprland desktop on an 8th-gen Core i7 with 16 GB RAM (and 16 GB swap). The important details:
+The machine is an Arch Linux + Hyprland desktop. The important details:
 
 - `/dev/kvm` exists and is readable/writable, so the emulator gets hardware virtualization.
-- JDK 17 is installed, and the Intel GPU has the `vulkan-intel` ICD, so `-gpu host` has a path to work.
+- JDK 17 is installed, and a Vulkan-capable GPU driver is present, so `-gpu host` has a path to work.
 - There was already a user-owned SDK at `/opt/android-sdk`, so the script reuses it instead of the `~/Android/Sdk` path from the prompt. No sudo, no Android Studio.
 - The physical phone is a Poco X8 Pro (`2511FPC34G`) with 24 GB RAM (12+12), 512 GB storage, a 6500 mAh battery, 100 W wired charging, 27 W reverse charging, a 6.59-inch display, and HyperOS 4, with serial `Q8WOHQNV7DMJHQIN`: Android 17 / SDK 37, `arm64-v8a` only, 1268×2756 physical at 520 dpi (416 dpi override), which works out to a logical 390×847 dp.
 
@@ -96,18 +96,19 @@ The whole setup is reproducible from one public gist: [`lite-emul8a`](https://gi
 ```sh
 git clone https://gist.github.com/karume-labs/c51a0996638fd8b283eae0b78d099b3f.git lite-emul8a
 cd lite-emul8a
-./setup.sh
+bash setup.sh
 ```
 
-`setup.sh` is a single self-contained bash script with a handful of options: `--sdk-root DIR`, `--avd-name NAME`, `--recreate`, `--no-system-deps`, and `--help`. Environment overrides include `CMDLINE_TOOLS_URL`, `SKIP_SHELL=1`, and `SKIP_HYPR=1`. Re-running it is safe: it keeps an existing AVD and its data when the image matches, and only recreates the AVD if it's missing, points at a different image, or `--recreate` is passed.
+`setup.sh` is a single self-contained bash script with a handful of options: `--sdk-root DIR`, `--avd-name NAME`, `--recreate`, `--no-system-deps`, `--rice`, `--rice-wallpaper FILE`, `--no-apps`, and `--help`. Environment overrides include `CMDLINE_TOOLS_URL`, `SKIP_SHELL=1`, and `SKIP_HYPR=1`. Re-running it is safe: it keeps an existing AVD and its data when the image matches, and only recreates the AVD if it's missing, points at a different image, or `--recreate` is passed.
 
-It does five jobs:
+It does these jobs:
 
 1. **Preflight and prerequisites.** It checks `/dev/kvm` exists and is readable/writable, refuses to continue otherwise, warns when no Vulkan ICD is present, and installs missing `jdk17-openjdk`, `unzip`, `curl`, or `vulkan-intel` via `pacman` only when needed.
 2. **Bootstrap the SDK tools.** If `cmdline-tools/latest/bin/sdkmanager` is missing, it downloads the pinned command-line tools zip into the SDK root, then accepts licenses and installs the pinned packages.
 3. **Create or update the AVD.** `avdmanager create avd --force --name expo_test --package "$IMAGE" --device pixel_5` with `echo no` for the custom hardware profile prompt, followed by in-place config updates that collapse duplicate keys and verify every value afterward.
 4. **Write the launcher and pairing helper.** `~/.local/bin/emu` with host GPU, `-allow-host-audio`, no boot animation, no metrics, `--headless`, `--safe`, and `--cold`, plus `~/.local/bin/hypr-emulator-pair`, which the launcher starts for windowed launches on Hyprland.
 5. **Wire the desktop.** A guarded zsh PATH block and a guarded Hyprland float rule, both idempotent, plus the pairing helper that keeps the phone and side toolbar together.
+6. **Optional rice and app selection.** `--rice` applies a dark-mode, rounded-icon-shape (when available), and wallpaper pass to a running emulator; by default the script also prompts for mobile app installs from `/mnt/p5/CODEINE` (use `--no-apps` to skip).
 
 #### Pinned SDK packages
 
@@ -158,7 +159,7 @@ fastboot.forceColdBoot=no
 fastboot.forceChosenSnapshotBoot=no
 ```
 
-The `fastboot.*` flags are what enable Quick Boot: the emulator saves a snapshot on exit and restores it on the next launch instead of cold-booting Android every time. With the emulator window open, shutdown shows a **“Saving state...”** modal while the snapshot is written; **Cancel** skips saving that snapshot and exits. Wait for the emulator process to exit before relaunching if you want the next launch to use Quick Boot.
+The `fastboot.*` flags are what enable Quick Boot: the emulator saves a snapshot on exit and restores it on the next launch instead of cold-booting Android every time. With the emulator window open, shutdown shows a **“Saving state...”** modal while the snapshot is written; **Cancel** skips saving that snapshot and exits. Wait for the emulator process to exit before relaunching if you want the next launch to use Quick Boot. The launcher sets `ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL=180` by default, because a 4 GB guest snapshot can take longer than the emulator's built-in 20 s grace period; otherwise `adb emu kill` can truncate the save.
 
 #### The `emu` launcher
 
@@ -218,7 +219,7 @@ exec "$emu_bin" -avd "expo_test" -gpu "$gpu" -allow-host-audio -no-boot-anim -no
 A few details matter here:
 
 - `QT_QPA_PLATFORM=xcb` makes the emulator's Qt window run through XWayland, which is what Hyprland sees. Its window class comes out as `Emulator`.
-- `-gpu host` uses the Intel Vulkan stack on this machine. If a driver update ever breaks host rendering, `emu --safe` switches to `swiftshader_indirect`.
+- `-gpu host` uses the host Vulkan driver. If a driver update ever breaks host rendering, `emu --safe` switches to `swiftshader_indirect`.
 - `-allow-host-audio` lets the emulator send host microphone audio to the guest. Without it, the emulator zeroes out mic input even with `hw.audioInput=yes`.
 - Dropping `-no-audio` leaves the emulator on its default host audio backend, so sound output and mic input work through PipeWire/PulseAudio.
 - `emu --headless` adds `-no-window` for CI or agent runs and skips the pairing helper; `emu --cold` skips the saved snapshot when the Quick Boot state is stale.
@@ -232,7 +233,7 @@ The AVD config and launcher above add the three desktop conveniences that the fi
 - **Sound output:** `hw.audioOutput=yes` and no `-no-audio` mean Android media and notification sounds play through the current host audio sink. I verified it by pushing a 440 Hz WAV, playing it inside Android with `tinyplay`, and recording the host sink monitor with `parec`: the 440 Hz band jumped from a silent `-91 dB` baseline to about `-26 dB` while the tone played.
 - **Microphone input:** `hw.audioInput=yes` plus `-allow-host-audio` routes the host's default microphone/source into Android. The launcher prints `Warning: Allowing host microphone input.` at startup when it takes effect.
 
-On PipeWire, `pactl list short sink-inputs` and `pactl list short source-outputs` show the emulator connected to both the default sink and the host microphone source while it is running. The microphone source-output stays corked until an Android app actually requests the microphone.
+On PipeWire, `pactl list short sink-inputs` and `pactl list short source-outputs` show the emulator connected to both the default sink and the host microphone source while it is running. The microphone source-output stays corked until an Android app actually requests the microphone. I verified the routing is present; I did not capture a real microphone sample end-to-end.
 
 #### Shell and Hyprland wiring
 
@@ -254,7 +255,7 @@ esac
 # <<< lite-emul8a <<<
 ```
 
-For Hyprland, this machine uses the HyDE Lua config (`hyprland.lua`), so the script appends a native window rule:
+For Hyprland, the workspace uses the HyDE Lua config (`hyprland.lua`), so the script appends a native window rule:
 
 ```lua
 -- >>> lite-emul8a >>>
@@ -301,7 +302,31 @@ lua = (
 subprocess.run(["hyprctl", "eval", lua], ...)
 ```
 
-On windowed `emu` launches I verified both directions: moving the phone to another workspace and back took the toolbar with it every time, and moving the toolbar alone to another workspace or to a random `x/y` snapped it back to the phone's right edge. The helper uses Hyprland's Lua dispatch API (`hyprctl eval` / `hl.dsp.window.move`), which is what the current Hyprland 0.57 setup on this machine accepts.
+On windowed `emu` launches I verified both directions: moving the phone to another workspace and back took the toolbar with it every time, and moving the toolbar alone to another workspace or to a random `x/y` snapped it back to the phone's right edge. The helper uses Hyprland's Lua dispatch API (`hyprctl eval` / `hl.dsp.window.move`), which is what the current Hyprland 0.57 setup in the workspace accepts.
+
+#### Optional emulator rice and app selection
+
+Two more opt-in steps are built into `setup.sh`:
+
+- `--rice` is off by default. When you pass it, the script looks for a running
+  emulator (target serial `emulator-5554`) and, if found, applies the "rice" look:
+  - sets dark mode (`uiMode=night`),
+  - enables the rounded-rectangle icon-shape overlay if the system offers it,
+  - sets the wallpaper to the file given by `--rice-wallpaper`, defaulting to
+    `assets/wallpaper.png` in the gist.
+- By default the script also prompts for mobile app installs from
+  `/mnt/p5/CODEINE`. The prompt lists the seven mobile apps (`cue`, `doki`,
+  `miru`, `pennywise`, `seiyuu`, `tally`, `yoink`) and accepts comma-separated
+  numbers, `all`, or `none`. For each selected app it looks for a local APK in
+  that app's directory and installs it with
+  `adb -s emulator-5554 install -r`. Use `--no-apps` to skip the prompt.
+
+Here is the riced emulator home screen: the wallpaper comes from a frame of the
+attached video, and the system is in dark mode.
+
+<div className="flex justify-center w-full my-8">
+  <img src="/blogs/cover-images/emulation-rice.webp" alt="Android 16 emulator home screen with the video-frame wallpaper and dark mode" className="rounded-xl shadow-lg max-h-[500px] object-contain" />
+</div>
 
 ### First boot, logs, and proof
 
@@ -322,10 +347,10 @@ A second run was a no-op for the device: `AVD 'expo_test' already uses system-im
 
 The first boot with `emu` — no snapshot yet — took about two minutes (the emulator logged `Boot completed in 129384 ms`). After letting it shut down and save the Quick Boot snapshot, boot times settled down:
 
-- `emu --cold` (fresh Android boot, skip the snapshot): **47 s** (`Boot completed in 46746 ms`).
+- `emu --cold` (fresh Android boot, skip the snapshot): about **65 s** (`Boot completed in 64983 ms`).
 - `emu` (windowed Quick Boot): **~19 s** to `sys.boot_completed=1`; restoring the snapshot took 12.3 s.
 - `emu --headless` (Quick Boot, no window): **~10 s**; snapshot restore took 3.9 s.
-- Saving the snapshot on `adb -s emulator-5554 emu kill`: 13–21 s. Wait for QEMU to exit before the next launch.
+- Saving the snapshot on `adb -s emulator-5554 emu kill`: can take over a minute for the 4 GB guest. Wait for QEMU to exit before the next launch.
 
 Here is the **“Saving state...”** modal that Quick Boot shows while the snapshot is being written; **Cancel** skips saving that snapshot and lets the emulator exit immediately.
 
@@ -360,7 +385,7 @@ Physical density: 560
   <img src="/blogs/cover-images/emulation-emulator-home.webp" alt="Android 16 API 36 emulator home screen" className="rounded-xl shadow-lg max-h-[500px] object-contain" />
 </div>
 
-Here is the unglamorous proof, trimmed from `/tmp/emu36_host.log` on first launch:
+Here is the unglamorous proof, trimmed from the first launch log:
 
 ```text
 INFO         | Android emulator version 37.3.10.0 (build_id 16970787) (CL:N/A)
@@ -369,13 +394,13 @@ INFO         | Found systemPath /opt/android-sdk/system-images/android-36/google
 INFO         | Increasing RAM size to 2560MB
 ERROR        | Your GPU cannot be used for hardware rendering. Consider using software rendering.
 INFO         | emuglConfig_init: vulkan_mode_selected:host gles_mode_selected:host
-INFO         | emuglConfig_get_vulkan_hardware_gpu_support_info: Found physical GPU 'Intel(R) UHD Graphics 620 (KBL GT2)', type: VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, apiVersion: 1.4.363, driverVersion: 26.3.3
+INFO         | emuglConfig_get_vulkan_hardware_gpu_support_info: Found physical GPU [host GPU], type: VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, apiVersion: 1.4.363, driverVersion: [host driver version]
 INFO         | Loading snapshot 'default_boot'...
 WARNING      | Failed to load snapshot 'default_boot'
 INFO         | Boot completed in 129384 ms
 ```
 
-The `ERROR` line is misleading startup noise on this machine: the emulator immediately picks Vulkan host rendering and the Intel UHD 620, and the launcher renders fine. `emu --safe` is there if a future driver update makes that error real.
+The `ERROR` line is misleading startup noise in the workspace: the emulator immediately picks Vulkan host rendering from the host GPU driver, and the launcher renders fine. `emu --safe` is there if a future driver update makes that error real.
 
 After the first clean shutdown saved the snapshot, the next launch looked much better:
 
@@ -516,16 +541,16 @@ The rules that go with them:
 
 The emulator is cheaper than a second phone, not free. Here is what it actually costs while `expo_test` is running:
 
-- **CPU:** `qemu-system-x86_64` gets 4 vCPUs. In the sample below it was using 31.8% of a host core and 988.9 MiB resident memory; it climbs past 100% of a core while an app is rendering or Expo/Gradle is compiling. `netsimd` adds about 1% and 12 MiB, and `crashpad_handler` is negligible.
-- **RAM:** the AVD is configured for 2 GB of guest RAM and 4 cores. The QEMU process itself sat at 988.9 MiB–1.2 GiB RSS during testing. Keep a few GiB of headroom; a second AVD or a 4 GB RAM bump is where the host starts swapping hard.
-- **Disk:** the AVD takes 4.3 GB: 2.2 GB for `userdata-qemu.img.qcow2` and 2.0 GB for the Quick Boot snapshot. The API 36 system image is another 4.3 GB, and the full Android SDK totals 14 GB once the other platforms, build-tools, and NDKs on the machine are counted. Inside the guest, `/data` uses 1.4 GB of its 5.8 GB partition (26%).
+- **CPU:** `qemu-system-x86_64` gets 4 vCPUs. In the sample below it was using about 191% of a core and 2.7 GiB resident memory; it climbs past 100% of a core while an app is rendering or Expo/Gradle is compiling. `netsimd` adds about 2% and 13 MiB, and `crashpad_handler` is negligible.
+- **RAM:** the AVD is configured for 3 GB and the emulator raises the guest to 4 GB for the 1440×3120 display. The QEMU process itself sat at about 2.7 GiB RSS during the sample; keep a few GiB of headroom for Metro, the editor, and Gradle.
+- **Disk:** the AVD takes about 5.6 GB: 2.9 GB for `userdata-qemu.img.qcow2` and 2.7 GB for the Quick Boot snapshot. The API 36 system image is another 4.3 GB, and the full Android SDK totals 14 GB once the other platforms, build-tools, and NDKs are counted. Inside the guest, `/data` uses about 1.5 GB of its 5.8 GB partition (26%).
 
 <div className="flex justify-center w-full my-8">
-  <img src="/blogs/cover-images/emulation-resource-cpu.webp" alt="Emulator resource usage showing qemu-system-x86_64 at 31.8% CPU and 988.9 MB resident memory" className="rounded-xl shadow-lg max-h-[400px] object-contain" />
+  <img src="/blogs/cover-images/emulation-resource-cpu.webp" alt="Emulator resource usage showing qemu-system-x86_64 at about 191% CPU and 2.7 GB resident memory" className="rounded-xl shadow-lg max-h-[400px] object-contain" />
 </div>
 
 <div className="flex justify-center w-full my-8">
-  <img src="/blogs/cover-images/emulation-resource-disk.webp" alt="Terminal output showing the emulator disk footprint: 4.3G AVD, 2.0G snapshots, 2.2G userdata image, 4.3G system image, 14G Android SDK, and 1.4G of 5.8G used inside the guest" className="rounded-xl shadow-lg max-h-[600px] object-contain" />
+  <img src="/blogs/cover-images/emulation-resource-disk.webp" alt="Terminal output showing the emulator disk footprint: about 5.6G AVD, 2.7G snapshots, 2.9G userdata image, 4.3G system image, 14G Android SDK, and about 1.5G of 5.8G used inside the guest" className="rounded-xl shadow-lg max-h-[600px] object-contain" />
 </div>
 
 ### Lessons from the build
@@ -533,21 +558,21 @@ The emulator is cheaper than a second phone, not free. Here is what it actually 
 - **The system image is the slow part.** The API 36 `google_apis` x86_64 image is about 1.9 GB compressed and took roughly 22 minutes to download here (around 1.4–1.6 MB/s). Everything else in the script finishes in seconds.
 - **Quick Boot saves on shutdown, not instantly.** After `adb -s emulator-5554 emu kill`, wait for the QEMU process to exit (snapshot save took up to around half a minute here) before relaunching. Relaunching too early gives you a cold boot; a stale snapshot is what `emu --cold` is for.
 - **Host GPU is worth it, but keep the fallback.** `-gpu host` through `vulkan-intel` boots and renders cleanly. `emu --safe` is one flag away if a driver update breaks it.
-- **RAM is the real constraint, not disk.** With Metro, an editor, and Gradle open, the host has roughly 4 GB free. A 2 GB AVD with 4 cores and a 6 GB data partition fits; a second AVD or a 4 GB RAM bump does not.
+- **RAM is the real constraint, not disk.** The AVD is configured for 3 GB and the emulator raises the guest to 4 GB for the 1440×3120 display; QEMU idles around 2.7 GiB RSS and climbs while apps render or Gradle compiles. Keep headroom for Metro, the editor, and Gradle; a second AVD is where things get tight.
 - **Two devices means explicit serials everywhere.** `ANDROID_SERIAL=emulator-5554` covers raw ADB. Expo CLI needs `--device expo_test` or a manual deep link because `expo start` + `a` looks at `devices[0]` and ignores `ANDROID_SERIAL`.
 - **Keep ADB local.** It listens on `127.0.0.1:5037` only. No `adb tcpip`, no external binding.
 - **The emulator is not the phone.** Cameras, push, Google sign-in, arm64-only builds, and anything that needs real radios belong on the Poco X8 Pro. Keyboard, host audio, and microphone now pass through to the emulator, which covers fast JS/native iteration, screenshots, UI trees, and logcat.
 
 ### Conclusion
 
-Emulation really is the sincerest form of flattery: a 1.9 GB Android 16 image, a 2 GB AVD, and one script that pretends to be my phone while I break native builds on my laptop. It boots fast, floats neatly over Hyprland, stays out of the physical phone's way, and — most importantly — is reproducible from a fresh clone.
+Emulation really is the sincerest form of flattery: a 1.9 GB Android 16 image, a 3 GB AVD (4 GB guest), and one script that pretends to be my phone while I break native builds in my workspace. It boots fast, floats neatly over Hyprland, stays out of the physical phone's way, and — most importantly — is reproducible from a fresh clone.
 
 Everything is in the [`lite-emul8a` gist](https://gist.github.com/karume-labs/c51a0996638fd8b283eae0b78d099b3f):
 
 ```sh
 git clone https://gist.github.com/karume-labs/c51a0996638fd8b283eae0b78d099b3f.git lite-emul8a
 cd lite-emul8a
-./setup.sh
+bash setup.sh
 ```
 
 Then run `emu`, `bunx expo run:android --device expo_test`, and go build something native.
