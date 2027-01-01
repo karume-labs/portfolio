@@ -13,18 +13,18 @@ tags:
   - engineering
   - rickroll
 readingTime: "4 min"
-TL;DR: "Not sure if a feature is worth building? Don't brute-force it. Ship a preview button in the app, track how many users click the honeypot, and let real data—not guesswork—decide if it deserves to be built."
+TL;DR: "Not sure if a feature is worth building? Don't brute-force it. Ship a preview button in the app, track how many users click the honeypot, and let real data - not guesswork - decide if it deserves to be built."
 ---
 
 ### Introduction
 
-*(Title inspired by **Mr. Robot** — `eps1.7_wh1ter0se.m4v`, the Whiterose / honeypot episode.)*
+*(Title inspired by **Mr. Robot** - `eps1.7_wh1ter0se.m4v`, the Whiterose / honeypot episode.)*
 
 We have all been there: you have an idea for a new feature, it sounds great in your head, and you are tempted to spend the next two weeks building the backend, wiring up the UI, and shipping it to production.
 
 Then you launch it, and nobody touches it.
 
-When you aren't sure about a feature—and you don't want to waste weeks building something nobody touches—the rule is simple:
+When you aren't sure about a feature - and you don't want to waste weeks building something nobody touches - the rule is simple:
 
 > "If you're not sure about a feature and don't have the time or resources to brute-force it, work with data."
 
@@ -36,7 +36,7 @@ The fastest way to get that data is to **honeypot your users**.
 
 Honeypotting (also known as fake-door testing) is straightforward:
 
-> "The best way is to have a preview of the feature—like having it on the app as usual—but then have a way to track the traffic that goes into interacting with the button, the honeypot if you will."
+> "The best way is to have a preview of the feature - like having it on the app as usual - but then have a way to track the traffic that goes into interacting with the button, the honeypot if you will."
 
 It looks like a normal button, tab, or menu item in your app. The difference? There is no feature behind it yet.
 
@@ -46,9 +46,9 @@ Instead of spending weeks on implementation, you ship the entry point, attach an
 
 ### How to Set It Up Cleanly
 
-1. **Place it naturally:** Put the button or trigger where the feature would genuinely live in your UI—*"have it on the app as usual."* Don't hide it, and don't over-hype it; let normal user traffic find it.
+1. **Place it naturally:** Put the button or trigger where the feature would genuinely live in your UI - *"have it on the app as usual."* Don't hide it, and don't over-hype it; let normal user traffic find it.
 2. **Track the interaction:** Fire an event to your analytics dashboard whenever someone clicks it (e.g., `honeypot_feature_clicked`) so you *"have a way to track the traffic that goes into interacting with the button."*
-3. **Give a graceful response:** Don't leave the user staring at a broken link or a 404. Show a clean modal or toast: *"Coming soon—we're working on this!"* or offer a quick waitlist/notify-me option.
+3. **Give a graceful response:** Don't leave the user staring at a broken link or a 404. Show a clean modal or toast: *"Coming soon - we're working on this!"* or offer a quick waitlist/notify-me option.
 4. **Make the call:** Give it a week or two, look at the numbers, and *"based on your own judgment, see if it is worth implementing the feature."* If nobody is clicking it, you just saved yourself weeks of wasted engineering. If the traffic is there, you now have the conviction to build it for real.
 
 ---
