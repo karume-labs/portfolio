@@ -22,7 +22,7 @@ TL;DR: "A single bash script sets up a lightweight Android 16 (API 36) x86_64 em
 
 There are seven Expo / React Native apps sitting in my workspace right now: `cue`, `tally`, `miru`, `pennywise`, `seiyuu`, `yoink`, and `doki`. Most of them look like ordinary Expo apps from the outside, but a few have stopped being "Expo Go and chill": local Kotlin modules, MMKV/Nitro, video pipelines, widgets, background services, `expo-updates`, `expo-dev-client`.
 
-My Poco X8 Pro - 24 GB RAM (12+12), 512 GB storage, a 6500 mAh battery with 100 W wired charging and 27 W reverse charging, a 6.59-inch display, and HyperOS 4 - runs Android 17 (API 37) and is permanently attached over ADB. That's great for testing real hardware, but it's a terrible daily driver for native debug loops: builds crawl through arm64 compilation, installs occupy the phone, and every Metro reload competes with whatever else is on the device.
+My physical phone - a Poco X8 Pro running HyperOS 4 - runs Android 17 (API 37) and is permanently attached over ADB. That's great for testing real hardware, but it's a terrible daily driver for native debug loops: builds crawl through arm64 compilation, installs occupy the phone, and every Metro reload competes with whatever else is on the device.
 
 ### The problem
 
@@ -32,7 +32,7 @@ It gets worse when money is involved. You're making a payment, you've entered th
 
 There's always the alternative of letting the agent use the phone while I do other things, or even buying a cheaper Android phone for testing. But why do all that when I can spend three days setting up emulation (on Arch, btw) and another day writing the blog about it?
 
-So I asked an AI agent to build a proper lightweight emulator setup in one pass. The result is a single bash script (plus a README), published as the [`lite-emul8a` gist](https://gist.github.com/karume-labs/c51a0996638fd8b283eae0b78d099b3f), that recreates the whole thing from a clean Arch Linux install: SDK packages, an Android 16 AVD, the `emu` launcher with external keyboard, sound and microphone passthrough, a Hyprland pairing helper that keeps the emulator phone, side toolbar, and dialogs moving together across workspaces and monitors, zsh PATH wiring, and a Hyprland floating rule.
+So I asked an AI agent to build a proper lightweight emulator setup in one pass. The result is a single bash script (plus a README), published as the `lite-emul8a` gist, that recreates the whole thing from a clean Arch Linux install: SDK packages, an Android 16 AVD, the `emu` launcher with external keyboard, sound and microphone passthrough, a Hyprland pairing helper that keeps the emulator phone, side toolbar, and dialogs moving together across workspaces and monitors, zsh PATH wiring, and a Hyprland floating rule.
 
 ### The prompt that started it all
 
@@ -69,10 +69,10 @@ Then it walked through nine steps: preflight KVM/Java checks, `pacman` dependenc
 
 The machine is an Arch Linux + Hyprland desktop. The important details:
 
-- `/dev/kvm` exists and is readable/writable, so the emulator gets hardware virtualization.
+- Hardware virtualization is available, so the emulator can use it.
 - JDK 17 is installed, and a Vulkan-capable GPU driver is present, so `-gpu host` has a path to work.
-- There was already a user-owned SDK at `/opt/android-sdk`, so the script reuses it instead of the `~/Android/Sdk` path from the prompt. No sudo, no Android Studio.
-- The physical phone is a Poco X8 Pro (`2511FPC34G`) with 24 GB RAM (12+12), 512 GB storage, a 6500 mAh battery, 100 W wired charging, 27 W reverse charging, a 6.59-inch display, and HyperOS 4, with serial `Q8WOHQNV7DMJHQIN`: Android 17 / SDK 37, `arm64-v8a` only, 1268×2756 physical at 520 dpi (416 dpi override), which works out to a logical 390×847 dp.
+- There was already a user-owned SDK, so the script reuses it instead of the `~/Android/Sdk` path from the prompt. No sudo, no Android Studio.
+- The physical phone is a Poco X8 Pro - an arm64-only device on Android 17 (API 37).
 
 That last point changes everything about day-to-day commands: with two devices attached, plain `adb`, `adb install`, `adb shell`, and even a bare `adb emu kill` are ambiguous. Every command in the workflow targets `emulator-5554` explicitly with `-s`, or sets `ANDROID_SERIAL=emulator-5554`.
 
@@ -85,16 +85,16 @@ So the AVD moved to `system-images;android-36;google_apis;x86_64` (Android 16), 
 - **API 36 (Android 16), not 35 or 37:** all apps target SDK 36. The phone covers API 37, and the emulator covers the target the apps actually ship against.
 - **`google_apis`, not Play Store or plain AOSP:** features like Google Cast, notifications/push, and speech expect Google Play services. The Google APIs image is a userdebug image with no Play Store login and no Google account.
 - **x86_64, not arm64:** the host is x86_64 with KVM, so x86_64 runs native and fast. The system image does include ARM translation (`ro.product.cpu.abilist=x86_64,arm64-v8a`), but relying on ARM translation for daily native work is painfully slow. The physical phone is the arm64 device.
-- **Pixel 5 hardware profile, 1440×3120 display:** the panel is overridden to 1440×3120 at 560 dpi = 411×891 dp, a slightly larger canvas than the physical phone's stock 390×847 dp while keeping the Pixel 5 hardware configuration. "Pixel" is only the hardware profile; the apps' layouts don't depend on the brand.
-- **3 GB RAM, 4 vCPUs, 6 GB data:** the AVD is configured for 3 GB, and the emulator raises the guest to 4 GB for the 1440×3120 display. The 6 GB data partition holds multiple debug builds, and the 4 vCPUs keep Gradle and Metro from fighting the emulator for CPU.
+- **Pixel 7 Pro hardware profile, 1440×3120 display:** the panel is overridden to 1440×3120 at 560 dpi = 411×891 dp, a slightly larger canvas than the physical phone's stock 390×847 dp while keeping the Pixel 7 Pro hardware configuration. "Pixel" is only the hardware profile; the apps' layouts don't depend on the brand.
+- **RAM, vCPUs, and data:** the AVD is configured with fixed guest RAM, and the emulator raises the guest for the 1440×3120 display. The data partition holds multiple debug builds, and the vCPUs keep Gradle and Metro from fighting the emulator for CPU.
 - **Host GPU, external keyboard, host audio/mic on; cameras off:** the emulator stays lean without giving up desktop ergonomics. Cameras and anything that needs real radios or Google sign-in still belong on the physical phone.
 
 ### What lives in the `lite-emul8a` gist
 
-The whole setup is reproducible from one public gist: [`lite-emul8a`](https://gist.github.com/karume-labs/c51a0996638fd8b283eae0b78d099b3f).
+The whole setup is reproducible from one public gist: `lite-emul8a`.
 
 ```sh
-git clone https://gist.github.com/karume-labs/c51a0996638fd8b283eae0b78d099b3f.git lite-emul8a
+git clone <gist-url> lite-emul8a
 cd lite-emul8a
 bash setup.sh
 ```
@@ -103,20 +103,20 @@ bash setup.sh
 
 It does these jobs:
 
-1. **Preflight and prerequisites.** It checks `/dev/kvm` exists and is readable/writable, refuses to continue otherwise, warns when no Vulkan ICD is present, and installs missing `jdk17-openjdk`, `unzip`, `curl`, or `vulkan-intel` via `pacman` only when needed.
+1. **Preflight and prerequisites.** It checks that hardware virtualization is available, refuses to continue otherwise, warns when no Vulkan ICD is present, and installs missing `jdk17-openjdk`, `unzip`, `curl`, or `vulkan-intel` via `pacman` only when needed.
 2. **Bootstrap the SDK tools.** If `cmdline-tools/latest/bin/sdkmanager` is missing, it downloads the pinned command-line tools zip into the SDK root, then accepts licenses and installs the pinned packages.
-3. **Create or update the AVD.** `avdmanager create avd --force --name expo_test --package "$IMAGE" --device pixel_5` with `echo no` for the custom hardware profile prompt, followed by in-place config updates that collapse duplicate keys and verify every value afterward.
+3. **Create or update the AVD.** `avdmanager create avd --force --name expo_test --package "$IMAGE" --device pixel_7_pro` with `echo no` for the custom hardware profile prompt, followed by in-place config updates that collapse duplicate keys and verify every value afterward.
 4. **Write the launcher and pairing helper.** `~/.local/bin/emu` with host GPU, `-allow-host-audio`, no boot animation, no metrics, `--headless`, `--safe`, and `--cold`; on each launch it waits for boot, clears the home screen workspace, pins installed third-party apps on the dock, and starts `~/.local/bin/hypr-emulator-pair` with the emulator's real PID.
 5. **Wire the desktop.** A guarded zsh PATH block and a guarded Hyprland float rule, both idempotent, plus the pairing helper that moves the phone, toolbar, and dialogs together across workspaces and monitors.
-6. **Optional rice and app selection.** `--rice` applies dark mode and an automated wallpaper pass to a running emulator; by default the script also prompts for mobile app installs from `/mnt/p5/CODEINE` (use `--no-apps` to skip).
+6. **Optional rice and app selection.** `--rice` applies dark mode and an automated wallpaper pass to a running emulator; by default the script also prompts for the app directory path (default: the CODEINE workspace) and then for which apps to install (use `--no-apps` to skip).
 
 #### Pinned SDK packages
 
 ```bash
-SDK_ROOT="${ANDROID_HOME:-/opt/android-sdk}"
+SDK_ROOT="${ANDROID_HOME:-<sdk>}"
 AVD_NAME="expo_test"
 
-DEVICE_PROFILE="pixel_5"
+DEVICE_PROFILE="pixel_7_pro"
 IMAGE="system-images;android-36;google_apis;x86_64"
 CMDLINE_TOOLS_URL="${CMDLINE_TOOLS_URL:-https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip}"
 
@@ -159,7 +159,7 @@ fastboot.forceColdBoot=no
 fastboot.forceChosenSnapshotBoot=no
 ```
 
-The `fastboot.*` flags are what enable Quick Boot: the emulator saves a snapshot on exit and restores it on the next launch instead of cold-booting Android every time. With the emulator window open, shutdown shows a **“Saving state...”** modal while the snapshot is written; **Cancel** skips saving that snapshot and exits. Wait for the emulator process to exit before relaunching if you want the next launch to use Quick Boot. The launcher sets `ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL=180` by default, because a 4 GB guest snapshot can take longer than the emulator's built-in 20 s grace period; otherwise `adb emu kill` can truncate the save.
+The `fastboot.*` flags are what enable Quick Boot: the emulator saves a snapshot on exit and restores it on the next launch instead of cold-booting Android every time. With the emulator window open, shutdown shows a **“Saving state...”** modal while the snapshot is written; **Cancel** skips saving that snapshot and exits. Wait for the emulator process to exit before relaunching if you want the next launch to use Quick Boot. The launcher sets `ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL=180` by default, because the guest snapshot can take longer than the emulator's built-in 20 s grace period; otherwise `adb emu kill` can truncate the save.
 
 #### The `emu` launcher
 
@@ -168,7 +168,7 @@ The `fastboot.*` flags are what enable Quick Boot: the emulator saves a snapshot
 # Usage: emu [--headless] [--safe] [--cold]
 set -eu
 
-sdk="${ANDROID_HOME:-/opt/android-sdk}"
+sdk="${ANDROID_HOME:-<sdk>}"
 emu_bin="$sdk/emulator/emulator"
 # ... validate emu_bin, parse --headless / --safe / --cold ...
 
@@ -252,7 +252,7 @@ Both config changes are wrapped in `lite-emul8a` markers, so reruns can strip an
 ```zsh
 # >>> lite-emul8a >>>
 # Android emulator + SDK tools (PATH block managed by lite-emul8a/setup.sh).
-export ANDROID_HOME="${ANDROID_HOME:-/opt/android-sdk}"
+export ANDROID_HOME="${ANDROID_HOME:-<sdk>}"
 export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
@@ -352,7 +352,7 @@ Two more opt-in steps are built into `setup.sh`:
   - sets dark mode (`uiMode=night`);
   - sets the wallpaper to the file given by `--rice-wallpaper`, defaulting to `wallpaper.jpg` next to `setup.sh`. PNG and JPEG files are both accepted.
 - The wallpaper step is fully automated through the Pixel Wallpaper picker: it pushes the image to `/sdcard/Pictures`, triggers a media scan, queries MediaStore for its `_id`, grants `READ_MEDIA_IMAGES` to `com.google.android.apps.wallpaper`, and launches `StandalonePreviewActivity` with the content URI. Instead of fixed screen coordinates, it dumps the UI hierarchy with `uiautomator dump`, finds the **Set wallpaper** button and then the **Set** confirmation button, and taps their bounds. Finally it waits for the user-0 wallpaper ID reported by `dumpsys wallpaper` to change before removing the temporary image file and its MediaStore row, and clears leftovers from any interrupted earlier run before starting the next attempt. The early `ATTACH_DATA` intent this post originally used is silently ignored on this image, and deleting the temporary image immediately after the preview closes can race the wallpaper service while it is still reading the file - waiting for the wallpaper ID to change is what makes the new wallpaper actually stick.
-- By default the script also prompts for mobile app installs from `/mnt/p5/CODEINE`. The prompt lists the seven mobile apps (`cue`, `doki`, `miru`, `pennywise`, `seiyuu`, `tally`, `yoink`) and accepts comma-separated numbers, `all`, or `none`. For each selected app it looks for a local APK in that app's directory and installs it with `adb -s emulator-5554 install -r`. Use `--no-apps` to skip the prompt. Apps installed this way show up on the dock the next time `emu` starts.
+- By default the script also prompts for the app directory path (default: the CODEINE workspace). The prompt lists the seven mobile apps (`cue`, `doki`, `miru`, `pennywise`, `seiyuu`, `tally`, `yoink`) and accepts comma-separated numbers, `all`, or `none`. For each selected app it looks for a local APK in that app's directory and installs it with `adb -s emulator-5554 install -r`. Use `--no-apps` to skip the prompt. Apps installed this way show up on the dock the next time `emu` starts.
 
 Here is the riced emulator home screen: the wallpaper was applied through the Pixel preview flow, the workspace is clear, and only the installed apps sit on the dock.
 
@@ -367,7 +367,7 @@ The script exited 0 after downloading and unzipping the API 36 image, detected t
 ```text
 ==> AVD 'expo_test' uses 'system-images/android-35/google_apis/x86_64/' instead of 'system-images/android-36/google_apis/x86_64/'; recreating
 ==> Removing previous AVD 'expo_test'
-==> Creating AVD 'expo_test' (system-images;android-36;google_apis;x86_64, profile pixel_5, no Google account)
+==> Creating AVD 'expo_test' (system-images;android-36;google_apis;x86_64, profile pixel_7_pro, no Google account)
 ==> Writing Hyprland pairing helper ~/.local/bin/hypr-emulator-pair
 ==> Writing launcher ~/.local/bin/emu
 ==> Updating zsh PATH block in ~/.config/zsh/.zshrc
@@ -382,7 +382,7 @@ The first boot with `emu` - no snapshot yet - took about two minutes (the emulat
 - `emu --cold` (fresh Android boot, skip the snapshot): about **65 s** (`Boot completed in 64983 ms`).
 - `emu` (windowed Quick Boot): **~19 s** to `sys.boot_completed=1`; restoring the snapshot took 12.3 s.
 - `emu --headless` (Quick Boot, no window): **~10 s**; snapshot restore took 3.9 s.
-- Saving the snapshot on `adb -s emulator-5554 emu kill`: can take over a minute for the 4 GB guest. Wait for QEMU to exit before the next launch.
+- Saving the snapshot on `adb -s emulator-5554 emu kill`: can take over a minute for the guest. Wait for QEMU to exit before the next launch.
 
 Here is the **“Saving state...”** modal that Quick Boot shows while the snapshot is being written; **Cancel** skips saving that snapshot and lets the emulator exit immediately.
 
@@ -422,7 +422,7 @@ Here is the unglamorous proof, trimmed from the first launch log:
 ```text
 INFO         | Android emulator version 37.3.10.0 (build_id 16970787) (CL:N/A)
 INFO         | Graphics backend: gfxstream
-INFO         | Found systemPath /opt/android-sdk/system-images/android-36/google_apis/x86_64/
+INFO         | Found systemPath <sdk>/system-images/android-36/google_apis/x86_64/
 INFO         | Increasing RAM size to 2560MB
 ERROR        | Your GPU cannot be used for hardware rendering. Consider using software rendering.
 INFO         | emuglConfig_init: vulkan_mode_selected:host gles_mode_selected:host
@@ -444,7 +444,7 @@ INFO         | Successfully loaded snapshot 'default_boot' using 12282 ms
 For the Expo Go test I reused the cached APK and pointed Metro at port 8082 because another project's dev server was already on 8081:
 
 ```sh
-adb -s emulator-5554 install -r /tmp/expo-go-57.apk
+adb -s emulator-5554 install -r <app.apk>
 (cd miru && bunx expo start --port 8082 --localhost)
 adb -s emulator-5554 reverse tcp:8082 tcp:8082
 adb -s emulator-5554 shell am start -a android.intent.action.VIEW -d "exp://127.0.0.1:8082"
@@ -473,7 +473,7 @@ hyprctl clients -j | jq '.[] | select(.class == "Emulator") | {class, title, flo
 
 ### Two devices, one ADB: emulator-5554 vs the phone
 
-With the phone plugged in, `adb devices -l` shows both `emulator-5554` and `Q8WOHQNV7DMJHQIN`. Raw ADB is easy: use `-s emulator-5554` or export `ANDROID_SERIAL=emulator-5554`.
+With the phone plugged in, `adb devices -l` shows both the emulator and the physical phone. Raw ADB is easy: use `-s emulator-5554` or export `ANDROID_SERIAL=emulator-5554`.
 
 Expo CLI has its own quirks, and a few of them cost real time to uncover:
 
@@ -518,7 +518,7 @@ An emulator only helps if the APK you build can actually run on it. Auditing the
 - **`yoink`** - Expo 57 / RN 0.86.2, local Kotlin `yoink-muxer` module, plugins that inject `ShareReceiverService.kt` / `ShareReceiverActivity.kt`, MMKV/Nitro, SQLite. x86_64 is enabled.
 - **`seiyuu`** - Expo 58 / RN 0.88.1, compiles with `compileSdk 37`, `buildTools 37.0.0`, AGP 9.2.1, Gradle 9.4.1, NDK 27.1.12297006. x86_64 is enabled, which is why the setup installs the API 37 SDK packages even though the AVD runs API 36.
 - **`pennywise`** - Expo 57 / RN 0.86.3, local Kotlin modules for model attestation and SMS receiving. Its `plugins/withAbiFilters.js` forces `reactNativeArchitectures=arm64-v8a`, so normal builds are arm64-only and belong on the phone, not the x86_64 emulator.
-- **`cue`** ([cue.karume.one](https://cue.karume.one)) - Expo 57 / RN 0.86.3, local Kotlin modules (`clip-exporter`, `cue-widgets`, `settings-permission`, `torrent-daemon`), video, Google Cast, `expo-widgets`, MMKV/Nitro, ExecuTorch, `expo-updates`. x86_64 is enabled, but `modules/torrent-daemon/android/libs/daemon.aar` ships only `arm64-v8a/libgojni.so` (built with `gomobile bind -target=android/arm64`), so torrent transfers need the phone.
+- **`cue`** - Expo 57 / RN 0.86.3, local Kotlin modules (`clip-exporter`, `cue-widgets`, `settings-permission`, `torrent-daemon`), video, Google Cast, `expo-widgets`, MMKV/Nitro, ExecuTorch, `expo-updates`. x86_64 is enabled, but `modules/torrent-daemon/android/libs/daemon.aar` ships only `arm64-v8a/libgojni.so` (built with `gomobile bind -target=android/arm64`), so torrent transfers need the phone.
 
 The `cue` debug build also had an instructive failure: an existing `app-x86_64-debug.apk` was missing ten native libraries present in the arm64 APK - including `libNitroMmkv.so`, `libNitroModules.so`, `libRnExecutorch.so`, `libexpo-modules-core.so`, `libreanimated.so`, and `libgojni.so`. The debug MMKV/Nitro AARs in that build only contained arm64 binaries even though the release AARs include x86_64. A clean x86_64 debug build is required before blaming the emulator.
 
@@ -528,7 +528,7 @@ And the general rule: install with `adb`, not Expo Go, as soon as a project has 
   <img src="/blogs/cover-images/emulation-yoink.webp" alt="Yoink running on the Android 16 emulator" className="rounded-xl shadow-lg max-h-[500px] object-contain" />
 </div>
 
-Here is [`cue`](https://cue.karume.one) running on the emulator, floating over the desktop:
+Here is `cue` running on the emulator, floating over the desktop:
 
 <div className="flex justify-center w-full my-8">
   <img src="/blogs/cover-images/emulation-desktop-cue.webp" alt="cue running on the Android emulator floating over the desktop" className="rounded-xl shadow-lg max-h-[500px] object-contain" />
@@ -547,7 +547,7 @@ Because the whole point is letting an agent (or me on a lazy afternoon) drive th
 ```sh
 adb -s emulator-5554 shell uiautomator dump /sdcard/ui.xml
 adb -s emulator-5554 shell cat /sdcard/ui.xml
-adb -s emulator-5554 exec-out screencap -p > /tmp/shot.png
+adb -s emulator-5554 exec-out screencap -p > shot.png
 
 adb -s emulator-5554 shell input tap X Y
 adb -s emulator-5554 shell input swipe 500 1500 500 300 300
@@ -573,36 +573,36 @@ The rules that go with them:
 
 The emulator is cheaper than a second phone, not free. Here is what it actually costs while `expo_test` is running:
 
-- **CPU:** `qemu-system-x86_64` gets 4 vCPUs. In the sample below it was using about 191% of a core and 2.7 GiB resident memory; it climbs past 100% of a core while an app is rendering or Expo/Gradle is compiling. `netsimd` adds about 2% and 13 MiB, and `crashpad_handler` is negligible.
-- **RAM:** the AVD is configured for 3 GB and the emulator raises the guest to 4 GB for the 1440×3120 display. The QEMU process itself sat at about 2.7 GiB RSS during the sample; keep a few GiB of headroom for Metro, the editor, and Gradle.
-- **Disk:** the AVD takes about 5.6 GB: 2.9 GB for `userdata-qemu.img.qcow2` and 2.7 GB for the Quick Boot snapshot. The API 36 system image is another 4.3 GB, and the full Android SDK totals 14 GB once the other platforms, build-tools, and NDKs are counted. Inside the guest, `/data` uses about 1.5 GB of its 5.8 GB partition (26%).
+- **CPU:** `qemu-system-x86_64` gets multiple vCPUs. In the sample below it was busy while an app was rendering or Expo/Gradle was compiling. `netsimd` adds a little, and `crashpad_handler` is negligible.
+- **RAM:** the AVD is configured with fixed guest RAM, and the emulator raises the guest for the 1440×3120 display. Keep headroom for Metro, the editor, and Gradle.
+- **Disk:** the AVD holds the userdata image and the Quick Boot snapshot, the API 36 system image, and the other SDK components; inside the guest `/data` uses a fixed share of its partition.
 
 <div className="flex justify-center w-full my-8">
-  <img src="/blogs/cover-images/emulation-resource-cpu.webp" alt="Emulator resource usage showing qemu-system-x86_64 at about 191% CPU and 2.7 GB resident memory" className="rounded-xl shadow-lg max-h-[400px] object-contain" />
+  <img src="/blogs/cover-images/emulation-resource-cpu.webp" alt="Emulator resource usage showing qemu-system-x86_64 busy and netsimd adding a little" className="rounded-xl shadow-lg max-h-[400px] object-contain" />
 </div>
 
 <div className="flex justify-center w-full my-8">
-  <img src="/blogs/cover-images/emulation-resource-disk.webp" alt="Terminal output showing the emulator disk footprint: about 5.6G AVD, 2.7G snapshots, 2.9G userdata image, 4.3G system image, 14G Android SDK, and about 1.5G of 5.8G used inside the guest" className="rounded-xl shadow-lg max-h-[600px] object-contain" />
+  <img src="/blogs/cover-images/emulation-resource-disk.webp" alt="Terminal output showing the emulator disk footprint across the AVD, snapshot, userdata image, system image, and SDK components" className="rounded-xl shadow-lg max-h-[600px] object-contain" />
 </div>
 
 ### Lessons from the build
 
-- **The system image is the slow part.** The API 36 `google_apis` x86_64 image is about 1.9 GB compressed and took roughly 22 minutes to download here (around 1.4–1.6 MB/s). Everything else in the script finishes in seconds.
+- **The system image is the slow part.** The API 36 `google_apis` x86_64 image is the biggest download and took roughly 22 minutes here. Everything else in the script finishes in seconds.
 - **Quick Boot saves on shutdown, not instantly.** After `adb -s emulator-5554 emu kill`, wait for the QEMU process to exit (snapshot save took up to around half a minute here) before relaunching. Relaunching too early gives you a cold boot; a stale snapshot is what `emu --cold` is for.
 - **Host GPU is worth it, but keep the fallback.** `-gpu host` through `vulkan-intel` boots and renders cleanly. `emu --safe` is one flag away if a driver update breaks it.
-- **RAM is the real constraint, not disk.** The AVD is configured for 3 GB and the emulator raises the guest to 4 GB for the 1440×3120 display; QEMU idles around 2.7 GiB RSS and climbs while apps render or Gradle compiles. Keep headroom for Metro, the editor, and Gradle; a second AVD is where things get tight.
+- **RAM is the real constraint, not disk.** The AVD is configured with fixed guest RAM, and the emulator raises the guest for the 1440×3120 display; it idles while apps render or Gradle compiles. Keep headroom for Metro, the editor, and Gradle; a second AVD is where things get tight.
 - **Two devices means explicit serials everywhere.** `ANDROID_SERIAL=emulator-5554` covers raw ADB. Expo CLI needs `--device expo_test` or a manual deep link because `expo start` + `a` looks at `devices[0]` and ignores `ANDROID_SERIAL`.
 - **Keep ADB local.** It listens on `127.0.0.1:5037` only. No `adb tcpip`, no external binding.
 - **The emulator is not the phone.** Cameras, push, Google sign-in, arm64-only builds, and anything that needs real radios belong on the Poco X8 Pro. Keyboard, host audio, and microphone now pass through to the emulator, which covers fast JS/native iteration, screenshots, UI trees, and logcat.
 
 ### Conclusion
 
-Emulation really is the sincerest form of flattery: a 1.9 GB Android 16 image, a 3 GB AVD (4 GB guest), and one script that pretends to be my phone while I break native builds in my workspace. It boots fast, floats neatly over Hyprland, stays out of the physical phone's way, and - most importantly - is reproducible from a fresh clone.
+Emulation really is the sincerest form of flattery: an Android 16 image, an AVD with a guest that scales to the 1440×3120 display, and one script that pretends to be my phone while I break native builds in my workspace. It boots fast, floats neatly over Hyprland, stays out of the physical phone's way, and - most importantly - is reproducible from a fresh clone.
 
-Everything is in the [`lite-emul8a` gist](https://gist.github.com/karume-labs/c51a0996638fd8b283eae0b78d099b3f):
+Everything is in the `lite-emul8a` gist:
 
 ```sh
-git clone https://gist.github.com/karume-labs/c51a0996638fd8b283eae0b78d099b3f.git lite-emul8a
+git clone <gist-url> lite-emul8a
 cd lite-emul8a
 bash setup.sh
 ```
