@@ -15,7 +15,7 @@ tags:
   - linux
   - workflow
 readingTime: "13 min"
-TL;DR: "A single bash script sets up a lightweight Android 16 (API 36) x86_64 emulator on Arch Linux with KVM, host GPU acceleration, Quick Boot, a 1440×3120 display, external keyboard, host audio output and microphone, a one-command `emu` launcher, shell PATH wiring, a Hyprland floating rule, and a pairing helper that keeps the phone and side toolbar moving together, an optional rice step, and an interactive app picker. Everything is published as the lite-emul8a gist, and the workflow is built around always targeting emulator-5554 while a physical arm64 phone stays connected."
+TL;DR: "A single bash script sets up a lightweight Android 16 (API 36) x86_64 emulator on Arch Linux with KVM, host GPU acceleration, Quick Boot, a 1440×3120 display, external keyboard, host audio output and microphone, a one-command `emu` launcher that clears the home screen workspace and pins installed apps on the dock, shell PATH wiring, a Hyprland floating rule, a pairing helper that keeps all emulator windows (phone, toolbar, and dialogs) together across workspaces and monitors, an optional rice step, and an interactive app picker. Everything is published as the lite-emul8a gist, and the workflow is built around always targeting emulator-5554 while a physical arm64 phone stays connected."
 ---
 
 ### Introduction
@@ -32,7 +32,7 @@ It gets worse when money is involved. You're making a payment, you've entered th
 
 There's always the alternative of letting the agent use the phone while I do other things, or even buying a cheaper Android phone for testing. But why do all that when I can spend three days setting up emulation (on Arch, btw) and another day writing the blog about it?
 
-So I asked an AI agent to build a proper lightweight emulator setup in one pass. The result is a single bash script (plus a README), published as the [`lite-emul8a` gist](https://gist.github.com/karume-labs/c51a0996638fd8b283eae0b78d099b3f), that recreates the whole thing from a clean Arch Linux install: SDK packages, an Android 16 AVD, the `emu` launcher with external keyboard, sound and microphone passthrough, a Hyprland pairing helper that keeps the emulator phone and its side toolbar moving together, zsh PATH wiring, and a Hyprland floating rule.
+So I asked an AI agent to build a proper lightweight emulator setup in one pass. The result is a single bash script (plus a README), published as the [`lite-emul8a` gist](https://gist.github.com/karume-labs/c51a0996638fd8b283eae0b78d099b3f), that recreates the whole thing from a clean Arch Linux install: SDK packages, an Android 16 AVD, the `emu` launcher with external keyboard, sound and microphone passthrough, a Hyprland pairing helper that keeps the emulator phone, side toolbar, and dialogs moving together across workspaces and monitors, zsh PATH wiring, and a Hyprland floating rule.
 
 ### The prompt that started it all
 
@@ -106,9 +106,9 @@ It does these jobs:
 1. **Preflight and prerequisites.** It checks `/dev/kvm` exists and is readable/writable, refuses to continue otherwise, warns when no Vulkan ICD is present, and installs missing `jdk17-openjdk`, `unzip`, `curl`, or `vulkan-intel` via `pacman` only when needed.
 2. **Bootstrap the SDK tools.** If `cmdline-tools/latest/bin/sdkmanager` is missing, it downloads the pinned command-line tools zip into the SDK root, then accepts licenses and installs the pinned packages.
 3. **Create or update the AVD.** `avdmanager create avd --force --name expo_test --package "$IMAGE" --device pixel_5` with `echo no` for the custom hardware profile prompt, followed by in-place config updates that collapse duplicate keys and verify every value afterward.
-4. **Write the launcher and pairing helper.** `~/.local/bin/emu` with host GPU, `-allow-host-audio`, no boot animation, no metrics, `--headless`, `--safe`, and `--cold`, plus `~/.local/bin/hypr-emulator-pair`, which the launcher starts for windowed launches on Hyprland.
-5. **Wire the desktop.** A guarded zsh PATH block and a guarded Hyprland float rule, both idempotent, plus the pairing helper that keeps the phone and side toolbar together.
-6. **Optional rice and app selection.** `--rice` applies a dark-mode, rounded-icon-shape (when available), and wallpaper pass to a running emulator; by default the script also prompts for mobile app installs from `/mnt/p5/CODEINE` (use `--no-apps` to skip).
+4. **Write the launcher and pairing helper.** `~/.local/bin/emu` with host GPU, `-allow-host-audio`, no boot animation, no metrics, `--headless`, `--safe`, and `--cold`; on each launch it waits for boot, clears the home screen workspace, pins installed third-party apps on the dock, and starts `~/.local/bin/hypr-emulator-pair` with the emulator's real PID.
+5. **Wire the desktop.** A guarded zsh PATH block and a guarded Hyprland float rule, both idempotent, plus the pairing helper that moves the phone, toolbar, and dialogs together across workspaces and monitors.
+6. **Optional rice and app selection.** `--rice` applies dark mode and an automated wallpaper pass to a running emulator; by default the script also prompts for mobile app installs from `/mnt/p5/CODEINE` (use `--no-apps` to skip).
 
 #### Pinned SDK packages
 
@@ -170,60 +170,70 @@ set -eu
 
 sdk="${ANDROID_HOME:-/opt/android-sdk}"
 emu_bin="$sdk/emulator/emulator"
-if [ ! -x "$emu_bin" ]; then
-    emu_bin="$(command -v emulator 2>/dev/null || true)"
-fi
-if [ -z "$emu_bin" ] || [ ! -x "$emu_bin" ]; then
-    echo "emu: Android emulator binary not found (looked in $sdk/emulator and PATH)" >&2
-    exit 1
-fi
-
-gpu="host"
-extra=""
-for arg in "$@"; do
-    case "$arg" in
-        --headless) extra="$extra -no-window" ;;
-        --safe) gpu="swiftshader_indirect" ;;
-        --cold) extra="$extra -no-snapshot-load" ;;
-        -h|--help)
-            echo "usage: emu [--headless] [--safe] [--cold]"
-            exit 0
-            ;;
-        *)
-            echo "emu: unknown option: $arg (try --help)" >&2
-            exit 2
-            ;;
-    esac
-done
+# ... validate emu_bin, parse --headless / --safe / --cold ...
 
 export QT_QPA_PLATFORM=xcb
+# Give a large guest snapshot time to finish saving on `adb emu kill`.
+export ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL="${ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL:-180}"
 
-# Hyprland exposes the emulator phone and its toolbar as two top-level windows.
-# Keep the toolbar attached to the phone. The launcher PID becomes the emulator
-# PID through exec below, so the helper can exit with the emulator.
+# Run the emulator in the background so we can clean the home screen and pass
+# the emulator's real PID to the Hyprland helper.
+"$emu_bin" -avd "expo_test" -gpu "$gpu" -allow-host-audio -no-boot-anim -no-metrics $extra &
+emu_pid=$!
+
 case " $extra " in
     *" -no-window "*) ;;
     *)
         if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v hyprctl >/dev/null 2>&1; then
             pair_helper="$HOME/.local/bin/hypr-emulator-pair"
             if [ -x "$pair_helper" ]; then
-                setsid -f "$pair_helper" "$$" >/dev/null 2>&1 < /dev/null
+                setsid -f "$pair_helper" "$emu_pid" >/dev/null 2>&1 < /dev/null
             fi
         fi
         ;;
 esac
 
-exec "$emu_bin" -avd "expo_test" -gpu "$gpu" -allow-host-audio -no-boot-anim -no-metrics $extra
+# Wait for adb to see the emulator, then wait for boot_completed before editing
+# the launcher database.
+for i in $(seq 1 120); do
+    state="$(adb -s emulator-5554 get-state 2>/dev/null | tr -d '\r' || true)"
+    [ "$state" = "device" ] && break
+    sleep 1
+done
+clean_home_screen
+
+exit_code=0
+wait "$emu_pid" || exit_code=$?
+exit "$exit_code"
 ```
 
 A few details matter here:
 
-- `QT_QPA_PLATFORM=xcb` makes the emulator's Qt window run through XWayland, which is what Hyprland sees. Its window class comes out as `Emulator`.
+- `QT_QPA_PLATFORM=xcb` makes the emulator's Qt windows run through XWayland, which is what Hyprland sees. Their window class comes out as `Emulator`.
 - `-gpu host` uses the host Vulkan driver. If a driver update ever breaks host rendering, `emu --safe` switches to `swiftshader_indirect`.
 - `-allow-host-audio` lets the emulator send host microphone audio to the guest. Without it, the emulator zeroes out mic input even with `hw.audioInput=yes`.
 - Dropping `-no-audio` leaves the emulator on its default host audio backend, so sound output and mic input work through PipeWire/PulseAudio.
-- `emu --headless` adds `-no-window` for CI or agent runs and skips the pairing helper; `emu --cold` skips the saved snapshot when the Quick Boot state is stale.
-- The pairing helper is started before `exec`, with `setsid -f`, and inherits the launcher's PID. Because `exec` keeps that PID for the emulator, the helper can tell when the emulator exits and stop tracking.
+- `emu --headless` adds `-no-window` for CI or agent runs and skips the pairing helper; `emu --cold` skips the saved snapshot when the Quick Boot state is stale. The home-screen cleanup still runs in headless mode.
+- The emulator is backgrounded instead of `exec`'d: `$!` is then the real emulator PID, which is what Hyprland reports for the emulator's client windows. The pairing helper receives that PID and exits when the process does.
+
+`clean_home_screen` is the other half of the launcher. It waits for `sys.boot_completed`, takes `adb root` on the userdebug image, force-stops Pixel Launcher and Android System Intelligence, and edits their state while they are stopped:
+
+- The System Intelligence preference `echo_pref_key_hotseat_suggestions_enabled` is set to `false` after force-stopping Android System Intelligence, which otherwise overwrites the preference when it shuts down. The launcher's `last_prediction_enabled_state` flag is also written as `false`, though it is a diagnostic flag the launcher may refresh when it restarts. Without this, empty dock slots fill back up with predicted Gmail, Chrome, Messages, and other Google icons.
+- The launcher's SQLite `favorites` table is cleared in every `launcher_*.db` database under its data directory. The workspace and dock both live in that table (`container = -100` for workspace, `-101` for the hotseat dock), so one delete clears the home screen.
+- Every installed third-party package (`pm list packages -3`) that resolves a `MAIN`/`LAUNCHER` activity is inserted into the dock in `-101`, up to the launcher's four dock slots, using a `#Intent;...;end` URI and its resolved component:
+
+```sh
+sql="DELETE FROM favorites;"
+# Per installed app, up to four slots:
+sql="$sql INSERT INTO favorites (title,intent,container,screen,cellX,cellY,
+    spanX,spanY,itemType,appWidgetId,modified,restored,profileId,rank,
+    options,appWidgetSource) VALUES ('$title','$intent',-101,$slot,
+    0,0,1,1,0,-1,$ts,0,0,0,0,-1);"
+```
+
+- Database ownership is restored to the launcher's UID and the launcher activity is started again on a clean home screen. The preferences are written by truncating the existing files in place, so ownership, mode, and SELinux labels survive.
+
+The result: the workspace is empty (just the wallpaper and the At a Glance date), and the dock contains only the user's installed third-party apps. If more than four are installed, the remaining packages are skipped with a warning because the Pixel Launcher dock only has four slots.
 
 #### Keyboard, sound, and microphone
 
@@ -269,11 +279,11 @@ hl.window_rule({
 
 If a machine only has `hyprland.conf`, the script falls back to the classic `windowrulev2 = float,class:^(Emulator)$` syntax instead. It only triggers `hyprctl reload` when a Hyprland instance signature is present.
 
-#### Keeping the phone and toolbar together
+#### Keeping every emulator window together
 
-The floating rule was only half the battle. The emulator exposes **two** XWayland windows with class `Emulator`: the phone (`Android Emulator - expo_test:5554`) and a narrow side toolbar (`Emulator`) holding power, volume, rotate, and navigation controls. Hyprland floats both, but it treats them as independent windows, so moving the phone to another workspace leaves the toolbar behind - and you end up moving everything twice.
+The floating rule was only half the battle. The emulator exposes multiple top-level XWayland windows with class `Emulator`: the phone (`Android Emulator - expo_test:5554`), a narrow side toolbar (`Emulator`) holding power, volume, rotate, and navigation controls, and transient dialogs such as the **Saving state...** modal. Hyprland floats all of them, but treats them as independent windows, so moving the phone to another workspace leaves the toolbar behind - and switching monitors strands the toolbar and any open dialog too.
 
-Here is what that looked like before the fix: the toolbar stranded on workspace 4 and the phone on workspace 3 with its Start button showing and the toolbar gone.
+Here is what that looked like before the fix: the toolbar stranded on workspace 4 and the phone on workspace 3.
 
 <div className="flex flex-col md:flex-row gap-4 justify-center items-center my-8">
   <img src="/blogs/cover-images/emulation-toolbar-detached.webp" alt="Emulator side toolbar alone on workspace 4 after the phone moved away" className="rounded-xl shadow-lg w-full md:w-[48%] object-contain" />
@@ -282,50 +292,72 @@ Here is what that looked like before the fix: the toolbar stranded on workspace 
 
 *Before the pairing helper: moving the phone to workspace 3 left the side toolbar behind on workspace 4.*
 
-`setup.sh` now installs `~/.local/bin/hypr-emulator-pair`, and `emu` starts it for every windowed launch before `exec`ing the emulator. The helper connects to Hyprland's IPC socket, polls the client list, matches the phone and toolbar by the emulator PID, and snaps the toolbar to the phone's right edge on the phone's current workspace. It also compares the toolbar's actual workspace and position every poll, so moving the toolbar on its own snaps it straight back to the phone. When the emulator exits, the helper sees its PID disappear and exits too; `emu --headless` skips the helper entirely.
+`setup.sh` installs `~/.local/bin/hypr-emulator-pair`, and `emu` starts it for every windowed launch with the emulator PID captured from `$!`. The helper connects to Hyprland's IPC socket, polls the client list, and selects every window whose class is `Emulator` and whose PID matches the emulator process. It picks the main phone window by its title (falling back to the largest emulator window), then:
 
-The core of the helper is two `hl.dsp.window.move` dispatches - one for the workspace and one for the exact position:
+- keeps the toolbar attached to the phone's right edge on the phone's current workspace;
+- records the relative offset of every other emulator window - dialogs included - the first time it appears and moves it to `phone position + offset`;
+- whenever the phone changes workspace or monitor, moves every other emulator window to the same workspace and new coordinates with `follow=false`, so the whole group travels together;
+- snaps the toolbar back if it is dragged or moved on its own;
+- stops when the emulator PID disappears; `emu --headless` skips the helper entirely.
+
+The core loop is a pair of `hl.dsp.window.move` dispatches - workspace first, then exact position:
 
 ```python
+emulator = [
+    c for c in clients
+    if c.get("class") == "Emulator"
+    and (target_pid is None or c.get("pid") == target_pid)
+]
+phone = next(
+    (c for c in emulator if c.get("title", "").startswith("Android Emulator - ")),
+    None,
+)
+if phone is None:
+    candidates = [c for c in emulator if c.get("title") != "Emulator"]
+    phone = max(candidates, key=lambda c: c["size"][0] * c["size"][1])
+
 phone_x, phone_y = phone.get("at", [0, 0])
 phone_w = phone.get("size", [0, 0])[0]
-target_x = int(phone_x + phone_w)
-target_y = int(phone_y)
-address = toolbar.get("address")
+workspace = phone.get("workspace", {}).get("id")
 
-lua = (
-    f'hl.dispatch(hl.dsp.window.move({{window="address:{address}", '
-    f'workspace={workspace}, follow=false}})) '
-    f'hl.dispatch(hl.dsp.window.move({{window="address:{address}", '
-    f'x={target_x}, y={target_y}, exact=true}}))'
-)
-subprocess.run(["hyprctl", "eval", lua], ...)
+for sat in emulator:
+    if sat.get("address") == phone.get("address"):
+        continue
+    if sat.get("title") == "Emulator":
+        dx, dy = phone_w, 0
+    else:
+        dx, dy = offsets.setdefault(
+            sat["address"],
+            (int(sat["at"][0] - phone_x), int(sat["at"][1] - phone_y)),
+        )
+    target_x, target_y = int(phone_x + dx), int(phone_y + dy)
+    need_ws = sat.get("workspace", {}).get("id") != workspace
+    need_pos = sat.get("at", [None, None]) != [target_x, target_y]
+    if need_ws or need_pos:
+        move_window(
+            sat["address"],
+            workspace=workspace if need_ws else None,
+            x=target_x if need_pos else None,
+            y=target_y if need_pos else None,
+        )
 ```
 
-On windowed `emu` launches I verified both directions: moving the phone to another workspace and back took the toolbar with it every time, and moving the toolbar alone to another workspace or to a random `x/y` snapped it back to the phone's right edge. The helper uses Hyprland's Lua dispatch API (`hyprctl eval` / `hl.dsp.window.move`), which is what the current Hyprland 0.57 setup in the workspace accepts.
+`move_window` builds one `hyprctl eval` call with the Lua dispatch API (`hl.dispatch(hl.dsp.window.move(...))`). On windowed launches I verified moving the phone across workspaces and to another monitor took the toolbar and dialog windows with it, and moving the toolbar alone snapped it back to the phone's right edge. The helper exits when the emulator process does.
 
 #### Optional emulator rice and app selection
 
 Two more opt-in steps are built into `setup.sh`:
 
-- `--rice` is off by default. When you pass it, the script looks for a running
-  emulator (target serial `emulator-5554`) and, if found, applies the "rice" look:
-  - sets dark mode (`uiMode=night`),
-  - enables the rounded-rectangle icon-shape overlay if the system offers it,
-  - sets the wallpaper to the file given by `--rice-wallpaper`, defaulting to
-    `assets/wallpaper.png` in the gist.
-- By default the script also prompts for mobile app installs from
-  `/mnt/p5/CODEINE`. The prompt lists the seven mobile apps (`cue`, `doki`,
-  `miru`, `pennywise`, `seiyuu`, `tally`, `yoink`) and accepts comma-separated
-  numbers, `all`, or `none`. For each selected app it looks for a local APK in
-  that app's directory and installs it with
-  `adb -s emulator-5554 install -r`. Use `--no-apps` to skip the prompt.
+- `--rice` is off by default. When you pass it, the script looks for a running emulator (target serial `emulator-5554`) and, if found:
+  - sets dark mode (`uiMode=night`);
+  - sets the wallpaper to the file given by `--rice-wallpaper`, defaulting to `wallpaper.jpg` next to `setup.sh`. PNG and JPEG files are both accepted.
+- The wallpaper step is fully automated through the Pixel Wallpaper picker: it pushes the image to `/sdcard/Pictures`, triggers a media scan, queries MediaStore for its `_id`, grants `READ_MEDIA_IMAGES` to `com.google.android.apps.wallpaper`, and launches `StandalonePreviewActivity` with the content URI. Instead of fixed screen coordinates, it dumps the UI hierarchy with `uiautomator dump`, finds the **Set wallpaper** button and then the **Set** confirmation button, and taps their bounds. Finally it waits for the user-0 wallpaper ID reported by `dumpsys wallpaper` to change before removing the temporary image file and its MediaStore row, and clears leftovers from any interrupted earlier run before starting the next attempt. The early `ATTACH_DATA` intent this post originally used is silently ignored on this image, and deleting the temporary image immediately after the preview closes can race the wallpaper service while it is still reading the file - waiting for the wallpaper ID to change is what makes the new wallpaper actually stick.
+- By default the script also prompts for mobile app installs from `/mnt/p5/CODEINE`. The prompt lists the seven mobile apps (`cue`, `doki`, `miru`, `pennywise`, `seiyuu`, `tally`, `yoink`) and accepts comma-separated numbers, `all`, or `none`. For each selected app it looks for a local APK in that app's directory and installs it with `adb -s emulator-5554 install -r`. Use `--no-apps` to skip the prompt. Apps installed this way show up on the dock the next time `emu` starts.
 
-Here is the riced emulator home screen: the wallpaper comes from a frame of the
-attached video, and the system is in dark mode.
+Here is the riced emulator home screen: the wallpaper was applied through the Pixel preview flow, the workspace is clear, and only the installed apps sit on the dock.
 
 <div className="flex justify-center w-full my-8">
-  <img src="/blogs/cover-images/emulation-rice.webp" alt="Android 16 emulator home screen with the video-frame wallpaper and dark mode" className="rounded-xl shadow-lg max-h-[500px] object-contain" />
+  <img src="/blogs/cover-images/emulation-rice.webp" alt="Android 16 emulator home screen with the custom wallpaper, clean workspace, and dock apps" className="rounded-xl shadow-lg max-h-[500px] object-contain" />
 </div>
 
 ### First boot, logs, and proof
@@ -379,7 +411,7 @@ $ adb -s emulator-5554 shell wm density
 Physical density: 560
 ```
 
-`ss -ltnp` showed the ADB server on `127.0.0.1:5037` only, with the emulator's 5554/5555 ports also bound to loopback. `hyprctl clients -j` returned both floating windows: the main phone window with `"class": "Emulator"`, `"title": "Android Emulator - expo_test:5554"`, `"floating": true`, and the narrow toolbar with `"title": "Emulator"` and `"floating": true`. The pairing helper keeps those two glued together. Expo Go 57.0.9 installed from the cached APK, `miru` bundled, and the game was playable.
+`ss -ltnp` showed the ADB server on `127.0.0.1:5037` only, with the emulator's 5554/5555 ports also bound to loopback. `hyprctl clients -j` returned both floating windows: the main phone window with `"class": "Emulator"`, `"title": "Android Emulator - expo_test:5554"`, `"floating": true`, and the narrow toolbar with `"title": "Emulator"` and `"floating": true`. The pairing helper keeps the phone, toolbar, and dialogs glued together across workspaces and monitors. Expo Go 57.0.9 installed from the cached APK, `miru` bundled, and the game was playable.
 
 <div className="flex justify-center w-full my-8">
   <img src="/blogs/cover-images/emulation-emulator-home.webp" alt="Android 16 API 36 emulator home screen" className="rounded-xl shadow-lg max-h-[500px] object-contain" />
