@@ -585,6 +585,11 @@ The emulator is cheaper than a second phone, not free. Here is what it actually 
   <img src="/blogs/cover-images/emulation-resource-disk.webp" alt="Terminal output showing the emulator disk footprint across the AVD, snapshot, userdata image, system image, and SDK components" className="rounded-xl shadow-lg max-h-[600px] object-contain" />
 </div>
 
+<figure className="flex flex-col items-center w-full my-8">
+  <img src="/blogs/cover-images/emulation-crash.webp" alt="Hyprland launched in safe mode alongside Firefox crash reporter" className="rounded-xl shadow-lg max-h-[500px] object-contain" />
+  <figcaption className="text-center text-sm text-muted-foreground mt-2 italic">Definitely not my laptop crashing because of resources</figcaption>
+</figure>
+
 ### Lessons from the build
 
 - **The system image is the slow part.** The API 36 `google_apis` x86_64 image is the biggest download and took roughly 22 minutes here. Everything else in the script finishes in seconds.
